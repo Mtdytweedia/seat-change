@@ -32,7 +32,8 @@ export { checkChart, genderStats, studentLabel, describeConstraint, findImpossib
 const DEFAULTS = {
   maxTries: 30, // 2. をやり直す最大の回数
   nodeLimit: 20000, // 1回のやり直しで試す席の数の上限（長く止まらないように）
-  genderIterations: 20000, // 3. の入れ替えを試す回数
+  genderIterations: 20000, // 3. の入れ替えを1回で試す回数
+  genderRounds: 3, // 3. を何回くり返して、いちばん良いものを選ぶか
   diagnose: true, // 決められなかったとき「どの条件が原因か」を探すか
 };
 
@@ -60,9 +61,20 @@ export function solveSeats(roster, constraints, settings, options = {}) {
   }
 
   // ----- 3. 男女のバランスを整える -----
-  const seatOf = result; // 生徒ID → 席番号
+  let seatOf = result; // 生徒ID → 席番号
   if (ctx.c.genderBalance && ctx.c.genderBalance.enabled !== false) {
-    improveGender(ctx, domains, seatOf, random, opt.genderIterations);
+    // 運によって仕上がりに差が出るので、3回整えてみて、いちばん良いものを使う
+    let bestScore = Infinity;
+    let best = seatOf;
+    for (let k = 0; k < opt.genderRounds; k++) {
+      const copy = new Map(result);
+      const score = improveGender(ctx, domains, copy, random, opt.genderIterations);
+      if (score < bestScore) {
+        bestScore = score;
+        best = copy;
+      }
+    }
+    seatOf = best;
   }
 
   // 生徒ID → 席番号 の表を、座席表（2次元の配列）にする
@@ -262,6 +274,7 @@ function improveGender(ctx, domains, seatOf, random, iterations) {
   bestBoard.forEach((id, i) => {
     if (id) seatOf.set(id, i);
   });
+  return bestScore; // 同じ性別どうしの隣の数
 }
 
 // ---------- 決められなかったとき：原因の条件を探す ----------
@@ -273,7 +286,7 @@ function diagnose(roster, constraints, settings, ctx) {
     ctx.c[kind].forEach((item) => {
       const relaxed = { ...constraints, [kind]: (constraints[kind] || []).filter((x) => x !== item) };
       const r = solveSeats(roster, relaxed, settings, {
-        maxTries: 5, nodeLimit: 5000, genderIterations: 0, diagnose: false,
+        maxTries: 5, nodeLimit: 5000, genderRounds: 0, diagnose: false,
       });
       if (r.ok) found.push(describeConstraint(kind, item, ctx));
     });

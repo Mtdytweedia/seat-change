@@ -39,7 +39,7 @@ for (let k = 0; k < 500; k++) {
   firstSeats.add(r.seats[5][0]);
 }
 check(allOk, '500回とも、すべての条件を守って決められた');
-check(worstGender <= 6, `同じ性別どうしの隣は、いちばん多いときでも${worstGender}か所`);
+check(worstGender <= 5, `同じ性別どうしの隣は、いちばん多いときでも${worstGender}か所`);
 check(firstSeats.size > 10, `毎回ちがう並びになる（後ろの廊下側の角に来た生徒：${firstSeats.size}種類）`);
 
 // --- 2. 決められない条件では、日本語の理由が出る ---
