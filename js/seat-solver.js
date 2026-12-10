@@ -35,6 +35,10 @@ const DEFAULTS = {
   genderIterations: 20000, // 3. の入れ替えを1回で試す回数
   genderRounds: 3, // 3. を何回くり返して、いちばん良いものを選ぶか
   diagnose: true, // 決められなかったとき「どの条件が原因か」を探すか
+  // 時間の上限（ミリ秒）。動作確認で、無理な条件のときパソコンでも10秒以上かかることが
+  // 分かったため追加（タブレットはさらに遅い）。答えのある条件は、ふつう0.05秒以内に決まる。
+  timeLimitMs: 1000, // 2. の席探しにかける時間の上限
+  diagnoseMs: 2000, // 4. の「原因さがし」にかける時間の上限
 };
 
 // ---------- 公開する関数 ----------
@@ -51,12 +55,13 @@ export function solveSeats(roster, constraints, settings, options = {}) {
   if (reasons.length > 0) return { ok: false, reasons };
 
   // ----- 2. 条件を守って席を決める -----
-  const result = placeWithConstraints(ctx, domains, random, opt);
+  const stuck = new Map(); // 生徒ID → 席が見つからず行きづまった回数（原因さがしに使う）
+  const result = placeWithConstraints(ctx, domains, random, opt, stuck);
   if (!result) {
     const out = [
-      `${opt.maxTries}回やり直しましたが、すべての条件を守る席の決め方が見つかりませんでした。条件の組み合わせが厳しすぎる可能性があります。`,
+      `何度もやり直しましたが、すべての条件を守る席の決め方が見つかりませんでした。条件の組み合わせが厳しすぎる可能性があります。`,
     ];
-    if (opt.diagnose) out.push(...diagnose(roster, constraints, settings, ctx));
+    if (opt.diagnose) out.push(...diagnose(roster, constraints, settings, ctx, opt, stuck));
     return { ok: false, reasons: out };
   }
 
@@ -100,7 +105,8 @@ export function solveSeats(roster, constraints, settings, options = {}) {
 
 // ---------- 2. 条件を守って席を決める（バックトラック） ----------
 // 戻り値：Map（生徒ID → 席番号）。見つからなければ null
-function placeWithConstraints(ctx, domains, random, opt) {
+// stuck には「席が見つからず行きづまった生徒」を数えて入れます
+function placeWithConstraints(ctx, domains, random, opt, stuck = new Map()) {
   const { seatCount, students, c } = ctx;
   const allSeats = [];
   for (let i = 0; i < seatCount; i++) allSeats.push(i);
@@ -113,7 +119,9 @@ function placeWithConstraints(ctx, domains, random, opt) {
   const constrained = students.filter((s) => domains.has(s.id) || partners.has(s.id)).map((s) => s.id);
   const free = students.filter((s) => !domains.has(s.id) && !partners.has(s.id)).map((s) => s.id);
 
+  const deadline = Date.now() + opt.timeLimitMs; // この時刻を過ぎたらあきらめる
   for (let t = 1; t <= opt.maxTries; t++) {
+    if (t > 1 && Date.now() > deadline) break; // 時間切れ
     const seatOf = new Map();
     const used = new Set();
     let nodes = 0;
@@ -133,12 +141,16 @@ function placeWithConstraints(ctx, domains, random, opt) {
     const step = (remaining) => {
       if (remaining.length === 0) return true; // 全員決まった
       if (++nodes > opt.nodeLimit) return false; // 長くかかりすぎたので、このやり直しはあきらめる
+      if (nodes % 200 === 0 && Date.now() > deadline) return false; // 時間切れ
       // 座れる席がいちばん少ない生徒から決める（行きづまりを早く見つけるため）
       let best = null;
       let bestSeats = null;
       for (const id of remaining) {
         const options = (domains.has(id) ? domains.get(id).seats : allSeats).filter((i) => canSit(id, i));
-        if (options.length === 0) return false; // この人の席がない → 1つ前に戻る
+        if (options.length === 0) {
+          stuck.set(id, (stuck.get(id) || 0) + 1); // 行きづまった生徒を数える
+          return false; // この人の席がない → 1つ前に戻る
+        }
         if (!best || options.length < bestSeats.length) {
           best = id;
           bestSeats = options;
@@ -279,22 +291,35 @@ function improveGender(ctx, domains, seatOf, random, iterations) {
 
 // ---------- 決められなかったとき：原因の条件を探す ----------
 // 条件を1つずつ外して試し、「これを外せば決められる」条件を見つけます。
-function diagnose(roster, constraints, settings, ctx) {
+function diagnose(roster, constraints, settings, ctx, opt, stuck) {
   const kinds = ['fixedSeats', 'frontRows', 'edgeColumns', 'apart', 'near'];
+  // 席探しで よく行きづまった生徒 に関係する条件から先に調べる（時間内に原因を見つけやすくするため）
+  const score = (item) => [item.studentId, item.a, item.b].reduce((sum, id) => sum + ((id && stuck.get(id)) || 0), 0);
+  const items = [];
+  for (const kind of kinds) for (const item of ctx.c[kind]) items.push({ kind, item, score: score(item) });
+  items.sort((x, y) => y.score - x.score);
   const found = [];
-  for (const kind of kinds) {
-    ctx.c[kind].forEach((item) => {
-      const relaxed = { ...constraints, [kind]: (constraints[kind] || []).filter((x) => x !== item) };
-      const r = solveSeats(roster, relaxed, settings, {
-        maxTries: 5, nodeLimit: 5000, genderRounds: 0, diagnose: false,
-      });
-      if (r.ok) found.push(describeConstraint(kind, item, ctx));
+  const deadline = Date.now() + opt.diagnoseMs;
+  let timedOut = false;
+  for (const { kind, item } of items) {
+    const left = deadline - Date.now();
+    if (left <= 0) {
+      timedOut = true;
+      break;
+    }
+    const relaxed = { ...constraints, [kind]: (constraints[kind] || []).filter((x) => x !== item) };
+    // 答えのある条件はすぐ決まるので、短い時間だけ試す
+    const r = solveSeats(roster, relaxed, settings, {
+      maxTries: 3, nodeLimit: 3000, genderRounds: 0, diagnose: false, timeLimitMs: Math.min(left, 300),
     });
+    if (r.ok) found.push(describeConstraint(kind, item, ctx));
   }
+  const note = timedOut ? '（条件が多いため、途中までしか調べられませんでした）' : '';
   if (found.length === 0) {
+    if (timedOut) return ['どの条件が原因か、時間内に見つけられませんでした。同じ生徒に条件がたくさんついていないか、条件を少しずつ外して試してください。'];
     return ['条件を1つ外しただけでは決められませんでした。いくつかの条件をまとめて見直してください（とくに、同じ生徒に条件がたくさんついていないか）。'];
   }
-  return ['次の条件のどれか1つを外すと、席を決められます：', ...found.map((t) => `・${t}`)];
+  return [`次の条件のどれか1つを外すと、席を決められます${note}：`, ...found.map((t) => `・${t}`)];
 }
 
 // ---------- 小さな道具 ----------

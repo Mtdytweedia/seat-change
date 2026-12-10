@@ -320,6 +320,50 @@ export function findImpossibleReasons(ctx, domains = buildDomains(ctx)) {
       }
     }
   }
+
+  // (7) 1人に組み合わせの条件が集まりすぎている（動作確認で追加）
+  //     例：角の指定席の生徒に「近くにしたい」相手が9人 → 角から2席以内は8席しかない
+  //     例：36人満席で、1人を35人全員と「離したい」→ まわりの席に座れる人がいない
+  //     2人ずつ見ると大丈夫なので (6) では見つからず、席を並べて試すと何秒もかかるため、先に調べます。
+  if (reasons.length === 0) {
+    const all = [];
+    for (let i = 0; i < seatCount; i++) all.push(i);
+    const seatsOf = (id) => (domains.has(id) ? domains.get(id).seats : all);
+    // 席 i から距離 d 以内の席の数（自分の席は数えない）
+    const countWithin = (i, d) => {
+      const p = indexToPos(i, cols);
+      let n = 0;
+      for (let j = 0; j < seatCount; j++) {
+        if (j !== i && isNear(p, indexToPos(j, cols), d)) n++;
+      }
+      return n;
+    };
+    const emptySeats = seatCount - students.length; // 空席の数（36人なら0）
+    for (const s of students) {
+      // 「近くにしたい」相手の数（距離ごと）。どの席に座っても近くの席が足りなければ無理
+      const nearByDist = new Map();
+      for (const x of c.near) {
+        if (x.a === x.b || (x.a !== s.id && x.b !== s.id)) continue;
+        const d = x.maxDistance || NEAR_DISTANCE;
+        nearByDist.set(d, (nearByDist.get(d) || 0) + 1);
+      }
+      for (const [d, k] of nearByDist) {
+        const most = Math.max(...seatsOf(s.id).map((i) => countWithin(i, d)));
+        if (k > most) {
+          reasons.push(`${L(s.id)} には「近くにしたい」相手が${k}人いますが、${L(s.id)} の席から${d}席以内には多くても${most}席しかありません。近くにしたい相手を減らしてください。`);
+        }
+      }
+      // 「離したい」相手の数。まわり（前後左右・斜め）の席を、離したい相手以外の生徒と空席で埋めきれなければ無理
+      const apartCount = c.apart.filter((x) => x.a !== x.b && (x.a === s.id || x.b === s.id)).length;
+      if (apartCount > 0) {
+        const fillers = students.length - 1 - apartCount + emptySeats; // まわりに来てもよい人＋空席
+        const fewest = Math.min(...seatsOf(s.id).map((i) => countWithin(i, 1)));
+        if (fillers < fewest) {
+          reasons.push(`${L(s.id)} には「離したい」相手が${apartCount}人いて、${L(s.id)} のまわり（前後左右・斜めの${fewest}席）に座れる生徒が足りません。離したい相手を減らしてください。`);
+        }
+      }
+    }
+  }
   return reasons;
 }
 
