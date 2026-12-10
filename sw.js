@@ -10,7 +10,7 @@
 //   CACHE_NAME の数字を1つ上げてください（v1 → v2）。
 // =============================================================
 
-const CACHE_NAME = 'seat-change-v5';
+const CACHE_NAME = 'seat-change-v6';
 
 // オフラインでも使えるようにしておくファイルの一覧
 const FILES = [

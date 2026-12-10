@@ -12,21 +12,22 @@
 //   2. 条件のある生徒から順に、ランダムに席を決める
 //      （行きづまったら1人前に戻ってやり直す ＝「バックトラック」）
 //      条件のない生徒は、残った席にランダムに入れる
-//   3. 男女のバランスを整える：条件をやぶらない範囲で2人の席を入れ替え、
-//      同じ性別どうしの隣（前後左右）が減るなら採用する、をくり返す
+//   3. 男女の配置を整える：条件をやぶらない範囲で2人の席を入れ替え、
+//      「点数」（モードごとに決める。小さいほど良い）が下がるなら採用する、をくり返す
+//      モード：男女交互（市松）／男子列・女子列／男子列・女子列（少しばらつかせる）／考慮しない
 //
 // 座席表 seats は seats[row-1][col-1] ＝ 生徒ID（空席は null）です。
 // =============================================================
 
 import { isAdjacent, isNear } from './seat-geometry.js';
-import { NEAR_DISTANCE } from './storage.js';
+import { NEAR_DISTANCE, GENDER_MIX_COUNT } from './storage.js';
 import {
   buildContext, buildDomains, findImpossibleReasons, describeConstraint,
-  indexToPos, checkChart, genderStats, studentLabel, backRowText,
+  indexToPos, checkChart, genderStats, columnStats, columnGender, genderModeLabel, studentLabel, backRowText,
 } from './seat-rules.js';
 
 // ほかのファイルは、条件チェックの関数もここから import できます
-export { checkChart, genderStats, studentLabel, describeConstraint, findImpossibleReasons, buildContext, backRowText };
+export { checkChart, genderStats, columnStats, genderModeLabel, studentLabel, describeConstraint, findImpossibleReasons, buildContext, backRowText };
 
 // 調整用の数（ふつうは変えなくてよい）
 const DEFAULTS = {
@@ -65,15 +66,19 @@ export function solveSeats(roster, constraints, settings, options = {}) {
     return { ok: false, reasons: out };
   }
 
-  // ----- 3. 男女のバランスを整える -----
+  // ----- 3. 男女の配置を整える -----
   let seatOf = result; // 生徒ID → 席番号
-  if (ctx.c.genderBalance && ctx.c.genderBalance.enabled !== false) {
-    // 運によって仕上がりに差が出るので、3回整えてみて、いちばん良いものを使う
+  const mode = ctx.c.genderMode; // 'checker' / 'columns' / 'columnsMixed' / 'none'
+  if (mode !== 'none') {
+    // 運によって仕上がりに差が出るので、何回か整えてみて、いちばん良いものを使う。
+    // 列のモードでは、廊下側の1列目を男子にするか女子にするか（parity）も回ごとに変えて試す
     let bestScore = Infinity;
     let best = seatOf;
+    const firstParity = random() < 0.5 ? 0 : 1;
     for (let k = 0; k < opt.genderRounds; k++) {
       const copy = new Map(result);
-      const score = improveGender(ctx, domains, copy, random, opt.genderIterations);
+      const parity = (firstParity + k) % 2;
+      const score = improveGender(ctx, domains, copy, random, opt.genderIterations, makeGenderScorer(ctx, mode, parity));
       if (score < bestScore) {
         bestScore = score;
         best = copy;
@@ -96,10 +101,19 @@ export function solveSeats(roster, constraints, settings, options = {}) {
     throw new Error('[seat-solver.js solveSeats] 決めた座席表が条件をやぶっています（プログラムの誤り）：' + errors[0].message);
   }
   const g = genderStats(seats, roster, settings);
+  const col = columnStats(seats, roster, settings); // 男子列・女子列のモードの結果を見るため
   return {
     ok: true,
     seats,
-    stats: { ...g, tries: result.tries, ms: Date.now() - startTime },
+    stats: {
+      ...g,
+      genderMode: mode,
+      misplaced: col.misplaced, // 反対の列にいる人の数（列のモードで使う）
+      maleInFemale: col.maleInFemale,
+      femaleInMale: col.femaleInMale,
+      tries: result.tries,
+      ms: Date.now() - startTime,
+    },
   };
 }
 
@@ -200,37 +214,82 @@ function buildPartners(ctx) {
   return partners;
 }
 
-// ---------- 3. 男女のバランスを整える ----------
+// ---------- 3. 男女の配置を整える ----------
+// 「点数」をつける関数を、モードごとに作ります。点数は小さいほど良い並びです。
+//   board：席番号（0〜35）→ 生徒ID（空席は null）の配列
+//   checker      ：前後左右で同じ性別どうしが隣の組の数
+//   columns      ：反対の列にいる人の数
+//   columnsMixed ：反対の列にいる人の数と GENDER_MIX_COUNT（6人）との差
+//                  ＋ 反対の列にいる人どうしが前後に並んだ組の数 × 0.5（かたまらず、ちりばめるため）
+function makeGenderScorer(ctx, mode, parity) {
+  const { rows, cols, seatCount } = ctx;
+  const genderOf = (id) => (id ? ctx.byId.get(id).gender : '');
+  // 何万回も呼ばれるので、席ごとの「前から何番目」「廊下側から何列目」「その列は男子・女子どちらの列か」を先に表にしておく
+  const rowOf = [];
+  const colOf = [];
+  const wantOf = [];
+  for (let i = 0; i < seatCount; i++) {
+    const p = indexToPos(i, cols);
+    rowOf.push(p.row);
+    colOf.push(p.col);
+    wantOf.push(columnGender(p.col, parity));
+  }
+  // 席番号 i の生徒が「反対の列」にいるか
+  const isMisplaced = (board, i) => {
+    const g = genderOf(board[i]);
+    if (g !== 'M' && g !== 'F') return false; // 空席・性別未入力は数えない
+    return g !== wantOf[i];
+  };
+
+  if (mode === 'checker') {
+    return (board) => {
+      let same = 0;
+      for (let i = 0; i < seatCount; i++) {
+        const g = genderOf(board[i]);
+        if (!g) continue;
+        // 同じ組を2回数えないよう、「後ろ」と「窓側」の隣だけを見る
+        if (rowOf[i] < rows && genderOf(board[i + cols]) === g) same++;
+        if (colOf[i] < cols && genderOf(board[i + 1]) === g) same++;
+      }
+      return same;
+    };
+  }
+  if (mode === 'columns') {
+    return (board) => {
+      let n = 0;
+      for (let i = 0; i < seatCount; i++) if (isMisplaced(board, i)) n++;
+      return n;
+    };
+  }
+  if (mode === 'columnsMixed') {
+    return (board) => {
+      let n = 0;
+      let clumps = 0;
+      for (let i = 0; i < seatCount; i++) {
+        if (!isMisplaced(board, i)) continue;
+        n++;
+        if (rowOf[i] < rows && isMisplaced(board, i + cols)) clumps++; // すぐ後ろも反対の列の人
+      }
+      return Math.abs(n - GENDER_MIX_COUNT) + clumps * 0.5;
+    };
+  }
+  throw new Error(`[seat-solver.js makeGenderScorer] 男女の配置のモード「${mode}」が分かりません。`);
+}
+
 // 2つの席の中身を入れ替えてみて、
 //  ・条件をやぶらない
-//  ・同じ性別どうしの隣が増えない（はじめのうちは、少し増えても たまに採用）
+//  ・点数が悪くならない（はじめのうちは、少し悪くなっても たまに採用）
 // なら採用します。これを何千回もくり返し、いちばん良かった並びを使います。
-// （増減なしの入れ替えも採用するので、毎回ちがう並びになります）
-function improveGender(ctx, domains, seatOf, random, iterations) {
-  const { rows, cols, seatCount } = ctx;
+// （点数が同じ入れ替えも採用するので、毎回ちがう並びになります）
+// 戻り値：いちばん良かった並びの点数
+function improveGender(ctx, domains, seatOf, random, iterations, scoreOf) {
+  const { cols, seatCount } = ctx;
   const partners = buildPartners(ctx);
   // 席番号 → 生徒ID（空席は null）
   const board = Array(seatCount).fill(null);
   for (const [id, i] of seatOf) board[i] = id;
   const genderAt = (i) => (board[i] ? ctx.byId.get(board[i]).gender : '');
 
-  // 席番号 i の前後左右の席番号
-  const neighbors = [];
-  for (let i = 0; i < seatCount; i++) {
-    const p = indexToPos(i, cols);
-    const list = [];
-    if (p.row > 1) list.push(i - cols);
-    if (p.row < rows) list.push(i + cols);
-    if (p.col > 1) list.push(i - 1);
-    if (p.col < cols) list.push(i + 1);
-    neighbors.push(list);
-  }
-  // 席 i のまわりの「同じ性別の隣」の数
-  const localSame = (i) => {
-    const g = genderAt(i);
-    if (!g) return 0;
-    return neighbors[i].filter((j) => genderAt(j) === g).length;
-  };
   // 生徒 id が席 i にいてよいか（席の条件と、相手との条件）
   const okAt = (id, i) => {
     if (!id) return true; // 空席はどこでもよい
@@ -242,32 +301,29 @@ function improveGender(ctx, domains, seatOf, random, iterations) {
     return true;
   };
 
-  // いまの「同じ性別どうしの隣」の数（1組を2回数えるので2で割る）
-  let score = 0;
-  for (let i = 0; i < seatCount; i++) score += localSame(i);
-  score /= 2;
+  let score = scoreOf(board);
   let bestScore = score;
   let bestBoard = board.slice();
 
   for (let n = 0; n < iterations; n++) {
+    if (bestScore === 0) break; // これ以上は良くならない
     const i = Math.floor(random() * seatCount);
     const j = Math.floor(random() * seatCount);
     if (i === j || genderAt(i) === genderAt(j)) continue; // 同じ性別どうしの入れ替えは意味がない
     const a = board[i];
     const b = board[j];
-    const before = localSame(i) + localSame(j);
     // 入れ替えてみる
     board[i] = b;
     board[j] = a;
     if (a) seatOf.set(a, j);
     if (b) seatOf.set(b, i);
-    const after = localSame(i) + localSame(j);
+    const after = scoreOf(board);
     // 「温度」：はじめは高く、だんだん下げる。温度が高いうちは、
     // 少し悪くなる入れ替えもたまに採用して、行き止まりから抜け出します（焼きなまし法）
     const temperature = 1.5 * (1 - n / iterations) + 0.05;
-    const accept = after <= before || random() < Math.exp((before - after) / temperature);
+    const accept = after <= score || random() < Math.exp((score - after) / temperature);
     if (accept && okAt(a, j) && okAt(b, i)) {
-      score += after - before;
+      score = after;
       if (score < bestScore) {
         bestScore = score;
         bestBoard = board.slice(); // いちばん良かった並びを覚えておく
@@ -286,7 +342,7 @@ function improveGender(ctx, domains, seatOf, random, iterations) {
   bestBoard.forEach((id, i) => {
     if (id) seatOf.set(id, i);
   });
-  return bestScore; // 同じ性別どうしの隣の数
+  return bestScore;
 }
 
 // ---------- 決められなかったとき：原因の条件を探す ----------

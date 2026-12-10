@@ -31,9 +31,26 @@ export const GENDER = { M: '男', F: '女' };
 // 「前の席」は前から何番目まで？（決定事項：2番目まで）
 export const FRONT_ROW_LIMIT = 2;
 
-// 「一番後ろの席」は後ろから何番目まで？（今は1＝いちばん後ろの6番目だけ）
-// 後ろから2番目までにしたいときは、ここを 2 にするだけで全体が変わります。
+// 「後ろの席」を追加するときに、画面で何も選ばれていなかった場合に使う値（1＝いちばん後ろの6番目だけ）
+// 実際には条件の画面で「いちばん後ろ」(1) か「後ろから2列目以内」(2) を選び、条件ごとに rowCount として保存します。
 export const BACK_ROW_LIMIT = 1;
+
+// 男女の配置のモード（えらべる4つ）。キー（左）が保存される値、右が画面に出す名前です。
+//   checker      ：男女交互（市松模様）。前後左右に同じ性別がなるべく来ないようにする
+//   columns      ：男子列・女子列。縦の列（教卓から後ろへのびる列）を男・女・男・女…と交互にする
+//   columnsMixed ：男子列・女子列をもとに、少し（GENDER_MIX_COUNT 人ほど）反対の列に入れて、
+//                  男子どうし・女子どうしの隣をちりばめる
+//   none         ：男女は考えない
+export const GENDER_MODES = {
+  checker: '男女交互（市松模様）',
+  columns: '男子列・女子列',
+  columnsMixed: '男子列・女子列（少しばらつかせる）',
+  none: '考慮しない',
+};
+// はじめに選ばれているモード（これまでの「男女のバランスを整える」と同じ動き）
+export const DEFAULT_GENDER_MODE = 'checker';
+// 「少しばらつかせる」で、反対の列に入る人数のめやす（決定事項：6人ほど＝全体の約2割）
+export const GENDER_MIX_COUNT = 6;
 
 // 「近く」は何席以内？（決定事項：縦横斜めで2席以内）
 export const NEAR_DISTANCE = 2;
@@ -220,18 +237,34 @@ export function emptyConstraints() {
     version: DATA_VERSION,
     fixedSeats: [], // 指定した席に固定   { studentId, row, col, reason }
     frontRows: [], // 前の席に固定        { studentId, maxRow: 2, reason }
-    backRows: [], // 一番後ろの席に固定  { studentId, rowCount: 1, reason }  ※後ろから rowCount 番目まで
+    backRows: [], // 後ろの席に固定  { studentId, rowCount: 1 か 2, reason }  ※1＝いちばん後ろ、2＝後ろから2列目以内
     edgeColumns: [], // 端の列に固定      { studentId, side: 'window'|'hallway'|'either', reason }
     apart: [], // 離したい2人            { a, b, reason }   ※縦横斜めで隣にしない
     near: [], // 近くにしたい2人         { a, b, maxDistance: 2, reason }
-    genderBalance: { enabled: true }, // 男女のバランスを整える（できれば、の条件）
+    // 男女の配置（できれば、の条件）。mode は GENDER_MODES のキー。
+    // enabled は前の版との互換のため残しています（mode が 'none' のときだけ false）
+    genderBalance: { enabled: true, mode: DEFAULT_GENDER_MODE },
   };
 }
 
 export function loadConstraints() {
   const saved = readJson(KEYS.constraints, {});
   // 足りない項目を空の配列で補います
-  return { ...emptyConstraints(), ...saved };
+  const c = { ...emptyConstraints(), ...saved };
+  // 前の版で保存した男女の設定（{ enabled: true/false } だけ）を、新しい形に直します
+  const mode = genderModeOf(c.genderBalance);
+  c.genderBalance = { enabled: mode !== 'none', mode };
+  return c;
+}
+
+// 男女の設定から、モードの名前（GENDER_MODES のキー）を取り出します。
+// ・mode が正しく入っていればそれを使う
+// ・前の版のデータ（mode がない）：enabled が false なら 'none'、それ以外は 'checker'
+export function genderModeOf(genderBalance) {
+  if (!genderBalance) return DEFAULT_GENDER_MODE;
+  if (GENDER_MODES[genderBalance.mode]) return genderBalance.mode;
+  if (genderBalance.mode) console.warn(`[storage.js genderModeOf] 男女の配置のモード「${genderBalance.mode}」は知らない値なので、「${GENDER_MODES[DEFAULT_GENDER_MODE]}」として扱います。`);
+  return genderBalance.enabled === false ? 'none' : DEFAULT_GENDER_MODE;
 }
 
 export function saveConstraints(constraints) {

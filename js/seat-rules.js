@@ -16,7 +16,7 @@
 // =============================================================
 
 import { isAdjacent, isNear, isFrontRow, isBackRow, isEdgeColumn, sideNeighbors, seatLabel } from './seat-geometry.js';
-import { FRONT_ROW_LIMIT, BACK_ROW_LIMIT, NEAR_DISTANCE, DEFAULT_ROWS, DEFAULT_COLS } from './storage.js';
+import { FRONT_ROW_LIMIT, BACK_ROW_LIMIT, NEAR_DISTANCE, DEFAULT_ROWS, DEFAULT_COLS, GENDER_MODES, GENDER_MIX_COUNT, genderModeOf } from './storage.js';
 
 // ---------- 1. 小さな道具 ----------
 
@@ -28,10 +28,12 @@ export function studentLabel(student) {
 }
 
 // 一番後ろの席の言い方。rowCount=1 →「いちばん後ろの列（前から6番目）」
-//                      rowCount=2 →「後ろから2番目まで（前から5〜6番目）」
+//                      rowCount=2 →「後ろから2列目以内（前から5・6番目）」
 export function backRowText(rowCount, rows = DEFAULT_ROWS) {
   if (rowCount <= 1) return `いちばん後ろの列（前から${rows}番目）`;
-  return `後ろから${rowCount}番目まで（前から${rows - rowCount + 1}〜${rows}番目）`;
+  const first = rows - rowCount + 1; // 前から何番目から
+  const range = rowCount === 2 ? `${first}・${rows}` : `${first}〜${rows}`; // 2列なら「5・6」、3列以上なら「4〜6」
+  return `後ろから${rowCount}列目以内（前から${range}番目）`;
 }
 
 // 端の列の言い方
@@ -70,6 +72,8 @@ export function buildContext(roster, constraints, settings) {
     apart: (constraints.apart || []).filter((x) => has(x.a) && has(x.b)),
     near: (constraints.near || []).filter((x) => has(x.a) && has(x.b)),
     genderBalance: constraints.genderBalance || { enabled: true },
+    // 男女の配置のモード（'checker' / 'columns' / 'columnsMixed' / 'none'）
+    genderMode: genderModeOf(constraints.genderBalance),
   };
   // 名簿の全員（active でない生徒も）の名前引き。古い条件の説明に使います
   const allById = new Map(roster.students.map((s) => [s.id, s]));
@@ -215,12 +219,26 @@ export function checkChart(seats, roster, constraints, settings) {
     }
   }
 
-  // (4) 男女のバランス（お知らせだけ）
-  if (c.genderBalance && c.genderBalance.enabled) {
+  // (4) 男女の配置（お知らせだけ。モードごとに見るところがちがいます）
+  const mode = c.genderMode;
+  if (mode === 'checker') {
     const g = genderStats(seats, roster, settings);
     if (g.sameGenderPairs > 0) {
       add('warning', 'gender', [],
         `男女のバランス：前後左右で男子どうしが隣の所が${g.maleMalePairs}か所、女子どうしが隣の所が${g.femaleFemalePairs}か所あります。`);
+    }
+  } else if (mode === 'columns') {
+    const col = columnStats(seats, roster, settings);
+    if (col.misplaced > 0) {
+      add('warning', 'gender', [],
+        `男子列・女子列：女子の列にいる男子が${col.maleInFemale}人、男子の列にいる女子が${col.femaleInMale}人います。`);
+    }
+  } else if (mode === 'columnsMixed') {
+    // めやすの人数から3人以上ずれたときだけ知らせます
+    const col = columnStats(seats, roster, settings);
+    if (Math.abs(col.misplaced - GENDER_MIX_COUNT) >= 3) {
+      add('warning', 'gender', [],
+        `男子列・女子列（少しばらつかせる）：反対の列にいる人が${col.misplaced}人です（めやすは${GENDER_MIX_COUNT}人ほど）。`);
     }
   }
   return problems;
@@ -252,6 +270,48 @@ export function genderStats(seats, roster, settings) {
     }
   }
   return { sameGenderPairs: mm + ff, maleMalePairs: mm, femaleFemalePairs: ff, mixedPairs: mixed };
+}
+
+// ---------- 4-2. 男子列・女子列を数える（公開） ----------
+// 縦の列（教卓から後ろへのびる列）を、男・女・男・女…と交互にしたときに、
+// 「反対の列にいる人」が何人いるかを数えます。
+// 廊下側の1列目を男子にするか女子にするかは、反対の人が少ないほうを使います。
+// 戻り値：{ parity, firstColumn, maleInFemale, femaleInMale, misplaced }
+//   parity：0＝廊下側の1列目が男子の列、1＝廊下側の1列目が女子の列
+export function columnStats(seats, roster, settings) {
+  const rows = (settings && settings.rows) || seats.length;
+  const cols = (settings && settings.cols) || (seats[0] ? seats[0].length : 0);
+  const gender = new Map(roster.students.map((s) => [s.id, s.gender]));
+  let best = null;
+  for (const parity of [0, 1]) {
+    let maleInFemale = 0;
+    let femaleInMale = 0;
+    for (let r = 1; r <= rows; r++) {
+      for (let col = 1; col <= cols; col++) {
+        const g = gender.get(seats[r - 1][col - 1]);
+        if (!g) continue; // 空席・性別未入力は数えない
+        const want = columnGender(col, parity);
+        if (g === 'M' && want === 'F') maleInFemale++;
+        if (g === 'F' && want === 'M') femaleInMale++;
+      }
+    }
+    const misplaced = maleInFemale + femaleInMale;
+    if (!best || misplaced < best.misplaced) {
+      best = { parity, firstColumn: columnGender(1, parity), maleInFemale, femaleInMale, misplaced };
+    }
+  }
+  return best;
+}
+
+// 縦の列 col（廊下側から1, 2, …）が男子の列なら 'M'、女子の列なら 'F'
+// parity 0：1・3・5列目が男子、parity 1：2・4・6列目が男子
+export function columnGender(col, parity) {
+  return (col + parity) % 2 === 1 ? 'M' : 'F';
+}
+
+// モードの名前を画面用の言葉にします（例：'checker' → '男女交互（市松模様）'）
+export function genderModeLabel(mode) {
+  return GENDER_MODES[mode] || `（不明なモード：${mode}）`;
 }
 
 // ---------- 5. 席を決める前に「無理な条件」がないか調べる ----------
@@ -293,14 +353,14 @@ export function findImpossibleReasons(ctx, domains = buildDomains(ctx)) {
     }
   }
 
-  // (3-2) 同じ生徒に「前の席」と「一番後ろの席」の両方がついている
+  // (3-2) 同じ生徒に「前の席」と「後ろの席」の両方がついている
   //       → 前と後ろは同時に守れないので、分かりやすい言葉で先に知らせます
   const frontIds = new Set(c.frontRows.map((x) => x.studentId));
   const bothIds = new Set();
   for (const x of c.backRows) {
     if (frontIds.has(x.studentId) && !bothIds.has(x.studentId)) {
       bothIds.add(x.studentId);
-      reasons.push(`${L(x.studentId)} に「前の席」と「一番後ろの席」の両方が登録されています。どちらか1つを削除してください。`);
+      reasons.push(`${L(x.studentId)} に「前の席」と「後ろの席」の両方が登録されています。どちらか1つを削除してください。`);
     }
   }
 
