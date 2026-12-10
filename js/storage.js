@@ -324,3 +324,28 @@ export async function requestPersistentStorage() {
   }
   return false;
 }
+
+// ---------- 8. 作業中の座席表（下書き） ----------
+// 席替えの画面で、まだ「保存」していない座席表を一時的に置いておく場所です。
+// タブレットで別のアプリに切り替えてページが読み直されても、
+// 入れ替えの途中の状態が消えないようにします。
+// 形は座席表（newChart の形）と同じで、次の項目が増えます。
+//   unsaved: true＝保存していない変更がある
+//   savedChartId: 最後に保存した履歴の id（同じ下書きをもう一度保存すると上書き）
+export const DRAFT_KEY = 'seatChange.v1.draft';
+
+export function loadDraft() {
+  return readJson(DRAFT_KEY, null); // 下書きがなければ null
+}
+
+export function saveDraft(draft) {
+  writeJson(DRAFT_KEY, draft);
+}
+
+export function clearDraft() {
+  try {
+    localStorage.removeItem(DRAFT_KEY);
+  } catch (e) {
+    throw new StorageError('clearDraft', '下書きを消せませんでした。', e);
+  }
+}

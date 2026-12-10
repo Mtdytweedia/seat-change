@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>席替え - 席替えアプリ</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#2f6db5">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/error-display.js"></script>
+  <script type="module" src="js/app-common.js"></script>
+</head>
+<body>
+  <header>
+    <a href="index.html">← メニュー</a>
+    <h1>席替え</h1>
+  </header>
+  <main>
+    <!-- 操作ボタン -->
+    <section class="card">
+      <div class="row-buttons">
+        <button id="solve-button" class="primary">自動で席を決める</button>
+        <!-- 向きの切り替え：押すたびに 教師用 ⇔ 生徒用 -->
+        <button id="view-button">向き：教師用</button>
+        <button id="undo-button" disabled>1つ前に戻す</button>
+      </div>
+      <p class="note" id="help-text">「自動で席を決める」を押すと、条件を守って席が決まります。</p>
+      <!-- 自動で決められなかったときの理由 -->
+      <ul class="problems" id="solve-problems"></ul>
+    </section>
+
+    <!-- 入れ替えで条件に反したときの警告（ふだんは隠れている） -->
+    <div id="swap-warning" class="swap-warning" hidden>
+      <strong>⚠ この入れ替えで条件に反しました</strong>
+      <ul id="swap-warning-list"></ul>
+      <div class="row-buttons">
+        <button id="swap-undo" class="danger">入れ替えを取り消す</button>
+        <button id="swap-keep">このままにする</button>
+      </div>
+    </div>
+
+    <!-- 座席表 -->
+    <section class="card">
+      <div id="chart-area"><p class="note">まだ座席表がありません。</p></div>
+      <p class="note">2人の席を入れ替えるには：1人目をタップ → 2人目をタップ。または、1人目を指で押したまま2人目の席まで動かして離します。</p>
+    </section>
+
+    <!-- 条件のチェック結果 -->
+    <section class="card">
+      <h2>条件のチェック</h2>
+      <div id="check-summary" class="status"></div>
+      <ul class="problems" id="check-list"></ul>
+    </section>
+
+    <!-- 保存 -->
+    <section class="card">
+      <h2>座席表を保存</h2>
+      <p>
+        <label>題名：<input type="text" id="title-input" style="width:100%"></label>
+      </p>
+      <p>
+        <label>メモ（なくてもよい）：<textarea id="note-input" rows="2"></textarea></label>
+      </p>
+      <div class="row-buttons">
+        <button id="save-button" class="primary">保存する</button>
+        <a href="history.html" class="button">保存した座席表を見る</a>
+      </div>
+      <div class="status" id="save-status"></div>
+    </section>
+    <p class="note" id="checker-name"></p>
+  </main>
+  <footer>seat-change</footer>
+
+  <script type="module" src="js/seating.js"></script>
+</body>
+</html>
