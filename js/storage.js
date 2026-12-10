@@ -31,6 +31,10 @@ export const GENDER = { M: '男', F: '女' };
 // 「前の席」は前から何番目まで？（決定事項：2番目まで）
 export const FRONT_ROW_LIMIT = 2;
 
+// 「一番後ろの席」は後ろから何番目まで？（今は1＝いちばん後ろの6番目だけ）
+// 後ろから2番目までにしたいときは、ここを 2 にするだけで全体が変わります。
+export const BACK_ROW_LIMIT = 1;
+
 // 「近く」は何席以内？（決定事項：縦横斜めで2席以内）
 export const NEAR_DISTANCE = 2;
 
@@ -180,6 +184,7 @@ export function pruneConstraints(validIds) {
   const before = countConstraints(c);
   c.fixedSeats = c.fixedSeats.filter((x) => ok(x.studentId));
   c.frontRows = c.frontRows.filter((x) => ok(x.studentId));
+  c.backRows = c.backRows.filter((x) => ok(x.studentId));
   c.edgeColumns = c.edgeColumns.filter((x) => ok(x.studentId));
   c.apart = c.apart.filter((x) => ok(x.a) && ok(x.b));
   c.near = c.near.filter((x) => ok(x.a) && ok(x.b));
@@ -190,7 +195,7 @@ export function pruneConstraints(validIds) {
 
 // 条件が全部でいくつあるか数えます
 export function countConstraints(c) {
-  return c.fixedSeats.length + c.frontRows.length + c.edgeColumns.length + c.apart.length + c.near.length;
+  return c.fixedSeats.length + c.frontRows.length + (c.backRows || []).length + c.edgeColumns.length + c.apart.length + c.near.length;
 }
 
 // お試し用：仮の名前（生徒01〜生徒36、男子19人・女子17人）の名簿を作ります。
@@ -215,6 +220,7 @@ export function emptyConstraints() {
     version: DATA_VERSION,
     fixedSeats: [], // 指定した席に固定   { studentId, row, col, reason }
     frontRows: [], // 前の席に固定        { studentId, maxRow: 2, reason }
+    backRows: [], // 一番後ろの席に固定  { studentId, rowCount: 1, reason }  ※後ろから rowCount 番目まで
     edgeColumns: [], // 端の列に固定      { studentId, side: 'window'|'hallway'|'either', reason }
     apart: [], // 離したい2人            { a, b, reason }   ※縦横斜めで隣にしない
     near: [], // 近くにしたい2人         { a, b, maxDistance: 2, reason }

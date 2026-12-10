@@ -12,7 +12,7 @@
 //     → { ok: true, seats } または { ok: false, reasons: ['日本語', ...] }
 // =============================================================
 
-import { isAdjacent, isNear, isFrontRow, isEdgeColumn, sideNeighbors, seatLabel } from './seat-geometry.js';
+import { isAdjacent, isNear, isFrontRow, isBackRow, isEdgeColumn, sideNeighbors, seatLabel } from './seat-geometry.js';
 
 // 座席表から「生徒id → 位置 {row, col}」の表を作ります
 function positionsOf(seats) {
@@ -53,6 +53,14 @@ export function checkChart(seats, roster, constraints, settings) {
     const p = pos.get(f.studentId);
     if (p && !isFrontRow(p, f.maxRow)) {
       add('frontRows', [f.studentId], `${name(f.studentId)}は前から${f.maxRow}番目までの席にする条件ですが、${p.row}番目です（前の席）。`);
+    }
+  }
+  // 一番後ろの席
+  for (const f of constraints.backRows || []) {
+    if (!activeIds.has(f.studentId)) continue;
+    const p = pos.get(f.studentId);
+    if (p && !isBackRow(p, f.rowCount || 1, settings.rows)) {
+      add('backRows', [f.studentId], `${name(f.studentId)}は後ろから${f.rowCount || 1}番目までの席にする条件ですが、前から${p.row}番目です（後ろの席）。`);
     }
   }
   // 端の列
