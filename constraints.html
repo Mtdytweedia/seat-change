@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>席替えの条件 - 席替えアプリ</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#2f6db5">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/constraints.css">
+  <script src="js/error-display.js"></script>
+  <script type="module" src="js/app-common.js"></script>
+</head>
+<body>
+  <header>
+    <a href="index.html">← メニュー</a>
+    <h1>席替えの条件</h1>
+  </header>
+  <main>
+    <!-- 名簿がないときだけ表示 -->
+    <section class="card" id="no-roster" hidden>
+      <p>名簿がまだ登録されていません。先に <a href="roster.html">名簿の登録</a> をしてください。</p>
+    </section>
+
+    <!-- いまの条件で決められるか -->
+    <section class="card">
+      <h2>条件の確認</h2>
+      <div class="summary" id="summary">読み込み中…</div>
+      <ul class="problems" id="precheck"></ul>
+      <p class="note">条件を追加・削除すると自動で保存されます。</p>
+      <div class="row-buttons">
+        <button id="try-button" class="primary">この条件で席を決められるか試す</button>
+      </div>
+      <div id="try-result"></div>
+    </section>
+
+    <!-- 1. 指定席 -->
+    <section class="card">
+      <h2>1. 指定した席に固定する</h2>
+      <p class="note">生徒を選んでから、下の図で席をタップしてください。図は教卓が手前（下）の向きです。<br>マスの数字「2-3」は「前から2番目・廊下側から3列目」という意味です。</p>
+      <div class="form-line">
+        <select id="fixed-student"></select>
+        <input type="text" id="fixed-reason" placeholder="理由のメモ（なくてもよい）">
+      </div>
+      <div id="fixed-picker" class="picker"></div>
+      <p class="picked" id="fixed-picked">席：まだ選んでいません</p>
+      <div class="row-buttons"><button id="fixed-add" class="primary">＋ 追加</button></div>
+      <p class="form-error" id="fixed-error"></p>
+      <ul class="clist" id="fixed-list"></ul>
+    </section>
+
+    <!-- 2. 前の席 -->
+    <section class="card">
+      <h2>2. 前の席にする（前から2番目まで）</h2>
+      <p class="note">視力などの理由で前にしたい生徒。前から1〜2番目のどこかに決まります。</p>
+      <div class="form-line">
+        <select id="front-student"></select>
+        <input type="text" id="front-reason" placeholder="理由のメモ（なくてもよい）">
+        <button id="front-add" class="primary">＋ 追加</button>
+      </div>
+      <p class="form-error" id="front-error"></p>
+      <ul class="clist" id="front-list"></ul>
+    </section>
+
+    <!-- 3. 端の列 -->
+    <section class="card">
+      <h2>3. 端の列にする</h2>
+      <div class="form-line">
+        <select id="edge-student"></select>
+        <select id="edge-side">
+          <option value="window">窓側の端</option>
+          <option value="hallway">廊下側の端</option>
+          <option value="either">窓側か廊下側のどちらかの端</option>
+        </select>
+        <input type="text" id="edge-reason" placeholder="理由のメモ（なくてもよい）">
+        <button id="edge-add" class="primary">＋ 追加</button>
+      </div>
+      <p class="form-error" id="edge-error"></p>
+      <ul class="clist" id="edge-list"></ul>
+    </section>
+
+    <!-- 4. 離したい2人 -->
+    <section class="card">
+      <h2>4. 離したい2人</h2>
+      <p class="note">前後左右・斜めのどれでも隣にならないようにします。</p>
+      <div class="form-line">
+        <select id="apart-a"></select>
+        <span>と</span>
+        <select id="apart-b"></select>
+        <input type="text" id="apart-reason" placeholder="理由のメモ（なくてもよい）">
+        <button id="apart-add" class="primary">＋ 追加</button>
+      </div>
+      <p class="form-error" id="apart-error"></p>
+      <ul class="clist" id="apart-list"></ul>
+    </section>
+
+    <!-- 5. 近くにしたい2人 -->
+    <section class="card">
+      <h2>5. 近くにしたい2人（2席以内）</h2>
+      <p class="note">縦・横・斜めで2席以内（間に1人まではさんでよい）にします。</p>
+      <div class="form-line">
+        <select id="near-a"></select>
+        <span>と</span>
+        <select id="near-b"></select>
+        <input type="text" id="near-reason" placeholder="理由のメモ（なくてもよい）">
+        <button id="near-add" class="primary">＋ 追加</button>
+      </div>
+      <p class="form-error" id="near-error"></p>
+      <ul class="clist" id="near-list"></ul>
+    </section>
+
+    <!-- 6. 男女 -->
+    <section class="card">
+      <h2>6. 男女のバランス</h2>
+      <label class="check-line">
+        <input type="checkbox" id="gender-enabled">
+        男女ができるだけ交互になるように整える（できれば、の条件）
+      </label>
+      <p class="note">同じ性別どうしが隣になることもあります。上の1〜5の条件が優先されます。</p>
+    </section>
+  </main>
+  <footer>seat-change</footer>
+
+  <script type="module" src="js/constraints.js"></script>
+</body>
+</html>

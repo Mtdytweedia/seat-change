@@ -1,0 +1,45 @@
+/* =============================================================
+   constraints.css ― 条件の登録画面（constraints.html）だけで使う見た目
+   ============================================================= */
+
+/* 入力欄を横に並べる（画面がせまいときは折り返す） */
+.form-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.form-line select { min-width: 12em; }
+.form-line input[type='text'] { flex: 1; min-width: 10em; }
+
+.form-error { color: var(--danger); font-weight: bold; min-height: 1.2em; margin: 6px 0; }
+.picked { font-weight: bold; }
+
+/* 登録した条件の一覧 */
+.clist { list-style: none; padding: 0; margin: 8px 0 0; }
+.clist li {
+  display: flex; align-items: center; gap: 8px;
+  border-bottom: 1px solid var(--line); padding: 6px 0;
+}
+.clist li span { flex: 1; }
+.clist li small { color: #666; }
+
+.check-line { display: flex; gap: 10px; align-items: center; font-size: 18px; }
+.check-line input { width: 28px; height: 28px; }
+
+/* 席を選ぶ図・確認用の座席表（6×6のマス） */
+.picker, .preview { display: grid; gap: 4px; max-width: 520px; margin: 8px 0; }
+.picker button {
+  min-height: 52px; padding: 2px; font-size: 13px; line-height: 1.2;
+  background: #fff; border: 1px solid var(--line); border-radius: 6px;
+}
+.picker button.taken { background: #eee; color: #777; }
+.picker button.selected { background: var(--main); color: #fff; }
+.room-label {
+  grid-column: 1 / -1; text-align: center; font-size: 14px; color: #555;
+}
+.room-label.desk { background: #d8c3a5; border-radius: 6px; padding: 4px; color: #333; }
+.side-labels { display: flex; justify-content: space-between; max-width: 520px; font-size: 13px; color: #555; }
+
+.preview div {
+  min-height: 44px; border: 1px solid var(--line); border-radius: 6px;
+  font-size: 13px; display: flex; align-items: center; justify-content: center; text-align: center;
+}
+.preview div.m { background: var(--male); }
+.preview div.f { background: var(--female); }
+.ok-text { color: var(--ok); font-weight: bold; }

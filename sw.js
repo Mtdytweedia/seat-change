@@ -10,7 +10,7 @@
 //   CACHE_NAME の数字を1つ上げてください（v1 → v2）。
 // =============================================================
 
-const CACHE_NAME = 'seat-change-v1';
+const CACHE_NAME = 'seat-change-v2';
 
 // オフラインでも使えるようにしておくファイルの一覧
 const FILES = [
@@ -24,6 +24,11 @@ const FILES = [
   './js/storage.js',
   './js/seat-geometry.js',
   './js/roster.js',
+  './constraints.html',
+  './css/constraints.css',
+  './js/constraints.js',
+  './js/seat-rules.js',
+  './js/seat-solver.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
