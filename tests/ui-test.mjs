@@ -67,6 +67,14 @@ try {
   // 前の席：生徒01
   await page.selectOption('#front-student', { label: '1番 生徒01（男）' });
   await page.click('#front-add');
+  // 一番後ろの席：生徒02
+  await page.selectOption('#back-student', { label: '2番 生徒02（男）' });
+  await page.click('#back-add');
+  // 前の席の生徒01 を一番後ろにも → 矛盾なので登録されず、赤字で説明が出る
+  await page.selectOption('#back-student', { label: '1番 生徒01（男）' });
+  await page.click('#back-add');
+  check((await page.locator('#back-error').textContent()).includes('前と後ろの両方にはできません'),
+    '条件の画面：前の席の生徒を一番後ろにしようとすると、両方はできないと出る');
   // 窓側の端：生徒20
   await page.selectOption('#edge-student', { label: '20番 生徒20（女）' });
   await page.selectOption('#edge-side', 'window');
@@ -76,8 +84,8 @@ try {
   await page.selectOption('#near-b', { label: '30番 生徒30（女）' });
   await page.click('#near-add');
   const c = await page.evaluate(() => JSON.parse(localStorage.getItem('seatChange.v1.constraints')));
-  check(c.apart.length === 1 && c.frontRows.length === 1 && c.edgeColumns.length === 1 && c.near.length === 1,
-    '条件の画面：離したい・前の席・端の列・近くにしたい を1つずつ登録できた', c);
+  check(c.apart.length === 1 && c.frontRows.length === 1 && c.backRows.length === 1 && c.edgeColumns.length === 1 && c.near.length === 1,
+    '条件の画面：離したい・前の席・一番後ろ・端の列・近くにしたい を1つずつ登録できた', c);
   await page.click('#try-button');
   check((await page.locator('#try-result').textContent()).length > 0, '条件の画面：「席を決められるか試す」で結果が出る');
 
@@ -92,6 +100,7 @@ try {
   const at = (name) => seats.find((s) => s.name === name);
   const d = (p, q) => Math.max(Math.abs(p.row - q.row), Math.abs(p.col - q.col));
   check(at('生徒01').row <= 2, `  生徒01 は前2列（前から${at('生徒01').row}番目）`);
+  check(at('生徒02').row === 6, `  生徒02 はいちばん後ろ（前から${at('生徒02').row}番目）`);
   check(at('生徒20').col === 6, `  生徒20 は窓側の端（廊下側から${at('生徒20').col}列目）`);
   check(d(at('生徒05'), at('生徒06')) >= 2, '  生徒05 と 生徒06 は隣でない');
   check(d(at('生徒10'), at('生徒30')) <= 2, '  生徒10 と 生徒30 は2席以内');
@@ -200,6 +209,7 @@ try {
     const r = JSON.parse(localStorage.getItem('seatChange.v1.roster'));
     const c2 = JSON.parse(localStorage.getItem('seatChange.v1.constraints'));
     c2.frontRows = r.students.slice(0, 13).map((s) => ({ studentId: s.id, maxRow: 2, reason: '' }));
+    c2.backRows = []; // 一番後ろの生徒02が前の席13人に入るので外す（「両方」の知らせではなく席不足を確かめたい）
     localStorage.setItem('seatChange.v1.constraints', JSON.stringify(c2));
   });
   await page.reload();

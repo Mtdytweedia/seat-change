@@ -35,7 +35,7 @@ import { solveSeats, checkChart, genderStats } from './seat-solver.js';
 
 | level | type | 意味 |
 |---|---|---|
-| error | fixedSeats / frontRows / edgeColumns / apart / near | 必ず守る条件をやぶっている |
+| error | fixedSeats / frontRows / backRows / edgeColumns / apart / near | 必ず守る条件をやぶっている |
 | error | missing / duplicate / unknown | 席のない生徒・2つの席にいる生徒・名簿にいない生徒 |
 | warning | gender | 男女バランスのお知らせ（同性どうしの隣の数）。守れなくてもよい |
 

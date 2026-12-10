@@ -15,8 +15,8 @@
 // 位置 { row, col } は1から数えます（row=教卓側から、col=廊下側から）。
 // =============================================================
 
-import { isAdjacent, isNear, isFrontRow, isEdgeColumn, sideNeighbors, seatLabel } from './seat-geometry.js';
-import { FRONT_ROW_LIMIT, NEAR_DISTANCE, DEFAULT_ROWS, DEFAULT_COLS } from './storage.js';
+import { isAdjacent, isNear, isFrontRow, isBackRow, isEdgeColumn, sideNeighbors, seatLabel } from './seat-geometry.js';
+import { FRONT_ROW_LIMIT, BACK_ROW_LIMIT, NEAR_DISTANCE, DEFAULT_ROWS, DEFAULT_COLS } from './storage.js';
 
 // ---------- 1. 小さな道具 ----------
 
@@ -25,6 +25,13 @@ export function studentLabel(student) {
   if (!student) return '（名簿にいない生徒）';
   const name = student.name && student.name.trim() !== '' ? student.name : '名前なし';
   return `${name}（${student.number}番）`;
+}
+
+// 一番後ろの席の言い方。rowCount=1 →「いちばん後ろの列（前から6番目）」
+//                      rowCount=2 →「後ろから2番目まで（前から5〜6番目）」
+export function backRowText(rowCount, rows = DEFAULT_ROWS) {
+  if (rowCount <= 1) return `いちばん後ろの列（前から${rows}番目）`;
+  return `後ろから${rowCount}番目まで（前から${rows - rowCount + 1}〜${rows}番目）`;
 }
 
 // 端の列の言い方
@@ -58,6 +65,7 @@ export function buildContext(roster, constraints, settings) {
   const c = {
     fixedSeats: (constraints.fixedSeats || []).filter((x) => has(x.studentId)),
     frontRows: (constraints.frontRows || []).filter((x) => has(x.studentId)),
+    backRows: (constraints.backRows || []).filter((x) => has(x.studentId)),
     edgeColumns: (constraints.edgeColumns || []).filter((x) => has(x.studentId)),
     apart: (constraints.apart || []).filter((x) => has(x.a) && has(x.b)),
     near: (constraints.near || []).filter((x) => has(x.a) && has(x.b)),
@@ -76,6 +84,8 @@ export function describeConstraint(kind, item, ctx) {
       return `指定席：${L(item.studentId)} を「${seatLabel(item)}」に固定`;
     case 'frontRows':
       return `前の席：${L(item.studentId)} を前から${item.maxRow || FRONT_ROW_LIMIT}番目までに`;
+    case 'backRows':
+      return `後ろの席：${L(item.studentId)} を${backRowText(item.rowCount || BACK_ROW_LIMIT, ctx.rows)}に`;
     case 'edgeColumns':
       return `端の列：${L(item.studentId)} を${SIDE_LABEL[item.side] || item.side}に`;
     case 'apart':
@@ -88,7 +98,7 @@ export function describeConstraint(kind, item, ctx) {
 }
 
 // ---------- 2. 生徒ごとの「座ってよい席」 ----------
-// 指定席・前の席・端の列の条件から、その生徒が座ってよい席の番号の一覧を作ります。
+// 指定席・前の席・後ろの席・端の列の条件から、その生徒が座ってよい席の番号の一覧を作ります。
 // 戻り値：Map（生徒ID → { seats: [席番号...], reasons: ['指定席…', ...] }）
 // 条件のない生徒は Map に入りません（どこでもよい）。
 export function buildDomains(ctx) {
@@ -114,11 +124,12 @@ export function buildDomains(ctx) {
   for (const x of c.frontRows) {
     narrow(x.studentId, (p) => isFrontRow(p, x.maxRow || FRONT_ROW_LIMIT), describeConstraint('frontRows', x, ctx));
   }
+  for (const x of c.backRows) {
+    narrow(x.studentId, (p) => isBackRow(p, x.rowCount || BACK_ROW_LIMIT, rows), describeConstraint('backRows', x, ctx));
+  }
   for (const x of c.edgeColumns) {
     narrow(x.studentId, (p) => isEdgeColumn(p, x.side, cols), describeConstraint('edgeColumns', x, ctx));
   }
-  // rows は今は使っていませんが、教室の広さが変わったときのために受け取っています
-  void rows;
   return domains;
 }
 
@@ -171,6 +182,13 @@ export function checkChart(seats, roster, constraints, settings) {
     const maxRow = x.maxRow || FRONT_ROW_LIMIT;
     if (p && !isFrontRow(p, maxRow)) {
       add('error', 'frontRows', [x.studentId], `${L(x.studentId)} は前から${maxRow}番目までの席のはずが、前から${p.row}番目にいます。`);
+    }
+  }
+  for (const x of c.backRows) {
+    const p = where.get(x.studentId);
+    const rowCount = x.rowCount || BACK_ROW_LIMIT;
+    if (p && !isBackRow(p, rowCount, ctx.rows)) {
+      add('error', 'backRows', [x.studentId], `${L(x.studentId)} は${backRowText(rowCount, ctx.rows)}の席のはずが、前から${p.row}番目にいます。`);
     }
   }
   for (const x of c.edgeColumns) {
@@ -275,8 +293,20 @@ export function findImpossibleReasons(ctx, domains = buildDomains(ctx)) {
     }
   }
 
+  // (3-2) 同じ生徒に「前の席」と「一番後ろの席」の両方がついている
+  //       → 前と後ろは同時に守れないので、分かりやすい言葉で先に知らせます
+  const frontIds = new Set(c.frontRows.map((x) => x.studentId));
+  const bothIds = new Set();
+  for (const x of c.backRows) {
+    if (frontIds.has(x.studentId) && !bothIds.has(x.studentId)) {
+      bothIds.add(x.studentId);
+      reasons.push(`${L(x.studentId)} に「前の席」と「一番後ろの席」の両方が登録されています。どちらか1つを削除してください。`);
+    }
+  }
+
   // (4) 1人の生徒の条件どうしがぶつかっている（座ってよい席が0席）
   for (const [id, d] of domains) {
+    if (bothIds.has(id)) continue; // (3-2) で知らせたので、同じことを2回言わない
     if (d.seats.length === 0) {
       reasons.push(`${L(id)} の条件どうしがぶつかって、座れる席がありません。（${d.reasons.join(' ／ ')}）`);
     }
@@ -310,13 +340,13 @@ export function findImpossibleReasons(ctx, domains = buildDomains(ctx)) {
     };
     for (const x of c.apart) {
       if (x.a !== x.b && !pairPossible(x, (p, q) => !isAdjacent(p, q))) {
-        reasons.push(`「${describeConstraint('apart', x, ctx)}」は、2人の席の条件（指定席・前の席・端の列）のせいで、どうしても隣になってしまいます。`);
+        reasons.push(`「${describeConstraint('apart', x, ctx)}」は、2人の席の条件（指定席・前の席・後ろの席・端の列）のせいで、どうしても隣になってしまいます。`);
       }
     }
     for (const x of c.near) {
       const d = x.maxDistance || NEAR_DISTANCE;
       if (x.a !== x.b && !pairPossible(x, (p, q) => isNear(p, q, d))) {
-        reasons.push(`「${describeConstraint('near', x, ctx)}」は、2人の席の条件（指定席・前の席・端の列）のせいで、${d}席以内に置けません。`);
+        reasons.push(`「${describeConstraint('near', x, ctx)}」は、2人の席の条件（指定席・前の席・後ろの席・端の列）のせいで、${d}席以内に置けません。`);
       }
     }
   }

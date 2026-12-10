@@ -34,6 +34,7 @@
 | 隣（離したい2人） | 前後左右・斜めの8方向の隣（距離＝1） | `isAdjacent(p, q)` |
 | 近く（近くにしたい2人） | 縦横斜めで2席以内（距離≦2） | `isNear(p, q, 2)` |
 | 前の席 | 前から2番目まで（`row ≦ 2`） | `isFrontRow(p, 2)` |
+| 一番後ろの席 | 後ろから1番目（`row > 6 - 1`、つまり6番目）。何番目までかは `js/storage.js` の `BACK_ROW_LIMIT` | `isBackRow(p, 1, 6)` |
 | 端の列 | 廊下側＝`col = 1`、窓側＝`col = 6` | `isEdgeColumn(p, side, cols)` |
 | 男女バランス用の隣 | 前後左右の4方向 | `sideNeighbors(p, rows, cols)` |
 
@@ -83,6 +84,7 @@
   "version": 1,
   "fixedSeats":  [ { "studentId": "st_…", "row": 1, "col": 3, "reason": "視力" } ],
   "frontRows":   [ { "studentId": "st_…", "maxRow": 2, "reason": "視力" } ],
+  "backRows":    [ { "studentId": "st_…", "rowCount": 1, "reason": "" } ],
   "edgeColumns": [ { "studentId": "st_…", "side": "window", "reason": "" } ],
   "apart":       [ { "a": "st_…", "b": "st_…", "reason": "" } ],
   "near":        [ { "a": "st_…", "b": "st_…", "maxDistance": 2, "reason": "" } ],
@@ -94,11 +96,13 @@
 |---|---|---|
 | `fixedSeats` | 指定した席に固定 | 必ず守る |
 | `frontRows` | 前の席（前から `maxRow` 番目まで、ふつうは2）に置く | 必ず守る |
+| `backRows` | 一番後ろの席（後ろから `rowCount` 番目まで、ふつうは1＝いちばん後ろの列だけ）に置く。同じ生徒に `frontRows` と両方つけると矛盾として知らせる | 必ず守る |
 | `edgeColumns` | 端の列に置く。`side` は `"window"`（窓側）/ `"hallway"`（廊下側）/ `"either"`（どちらかの端） | 必ず守る |
 | `apart` | 2人を前後左右・斜めで隣にしない | 必ず守る |
 | `near` | 2人を縦横斜めで `maxDistance` 席以内（ふつうは2）にする | 必ず守る |
 | `genderBalance` | 男女のバランスを整える（同性どうしの隣があってもよい。男女の列は作らない） | **できれば**（守れなくてもエラーにしない） |
 
+- `backRows` は後から追加した項目です。前の版で保存した条件に `backRows` がなくても、読み込むときに空の配列 `[]` で補います（`loadConstraints`）
 - `reason` は先生用のメモ（空でもよい）。画面やエラー表示に使えます
 
 ### 3-4. 座席表の履歴 `seatChange.v1.charts`
