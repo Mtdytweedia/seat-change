@@ -8,9 +8,9 @@
 //   4. 「この条件で席を決められるか試す」で、実際に席を決めてみる（solveSeats）
 // =============================================================
 
-import { loadRoster, loadConstraints, saveConstraints, loadSettings, GENDER, FRONT_ROW_LIMIT, NEAR_DISTANCE } from './storage.js';
+import { loadRoster, loadConstraints, saveConstraints, loadSettings, GENDER, FRONT_ROW_LIMIT, BACK_ROW_LIMIT, NEAR_DISTANCE } from './storage.js';
 import { seatLabel } from './seat-geometry.js';
-import { solveSeats, buildContext, findImpossibleReasons, describeConstraint, studentLabel } from './seat-solver.js';
+import { solveSeats, buildContext, findImpossibleReasons, describeConstraint, studentLabel, backRowText } from './seat-solver.js';
 
 // ---------- 画面の部品を取ってくる ----------
 const $ = (id) => {
@@ -50,6 +50,7 @@ function renderAll() {
   renderPicker();
   renderList('fixed-list', 'fixedSeats');
   renderList('front-list', 'frontRows');
+  renderList('back-list', 'backRows');
   renderList('edge-list', 'edgeColumns');
   renderList('apart-list', 'apart');
   renderList('near-list', 'near');
@@ -59,7 +60,7 @@ function renderAll() {
 
 // 生徒を選ぶ欄（select）に、名簿の生徒を入れる
 function fillStudentSelects() {
-  const ids = ['fixed-student', 'front-student', 'edge-student', 'apart-a', 'apart-b', 'near-a', 'near-b'];
+  const ids = ['fixed-student', 'front-student', 'back-student', 'edge-student', 'apart-a', 'apart-b', 'near-a', 'near-b'];
   for (const id of ids) {
     const sel = $(id);
     const before = sel.value; // 選んでいた生徒は、作り直しても選んだままにする
@@ -160,7 +161,7 @@ function addLabel(box, text, extraClass) {
 function renderSummary() {
   const n = (k) => constraints[k].length;
   $('summary').textContent =
-    `生徒${students.length}人／指定席${n('fixedSeats')}・前の席${n('frontRows')}・端の列${n('edgeColumns')}・` +
+    `生徒${students.length}人／指定席${n('fixedSeats')}・前の席${n('frontRows')}・後ろの席${n('backRows')}・端の列${n('edgeColumns')}・` +
     `離したい${n('apart')}・近くにしたい${n('near')}`;
   const ul = $('precheck');
   ul.innerHTML = '';
@@ -216,9 +217,28 @@ $('front-add').onclick = () => {
   const studentId = $('front-student').value;
   if (!studentId) return showFormError('front-error', '生徒を選んでください。');
   if (hasStudentRule('frontRows', studentId)) return showFormError('front-error', 'その生徒はもう登録されています。');
+  // 前と後ろは同時に守れないので、両方はつけさせない
+  if (hasStudentRule('backRows', studentId)) {
+    return showFormError('front-error', `${studentLabel(byId.get(studentId))} はもう「一番後ろの席」に登録されています。前と後ろの両方にはできません。前にしたいときは、先に「3. 一番後ろの席」の一覧から削除してください。`);
+  }
   constraints.frontRows.push({ studentId, maxRow: FRONT_ROW_LIMIT, reason: $('front-reason').value.trim() });
   $('front-reason').value = '';
   showFormError('front-error', '');
+  commit();
+};
+
+$('back-add').onclick = () => {
+  const studentId = $('back-student').value;
+  if (!studentId) return showFormError('back-error', '生徒を選んでください。');
+  if (hasStudentRule('backRows', studentId)) return showFormError('back-error', 'その生徒はもう登録されています。');
+  // 前と後ろは同時に守れないので、両方はつけさせない
+  if (hasStudentRule('frontRows', studentId)) {
+    return showFormError('back-error', `${studentLabel(byId.get(studentId))} はもう「前の席」に登録されています。前と後ろの両方にはできません。後ろにしたいときは、先に「2. 前の席」の一覧から削除してください。`);
+  }
+  // rowCount＝後ろから何番目までか。今は BACK_ROW_LIMIT（1＝いちばん後ろだけ）
+  constraints.backRows.push({ studentId, rowCount: BACK_ROW_LIMIT, reason: $('back-reason').value.trim() });
+  $('back-reason').value = '';
+  showFormError('back-error', '');
   commit();
 };
 
@@ -325,4 +345,6 @@ function makePreview(seats) {
 }
 
 // ---------- 最初の表示 ----------
+// 「一番後ろの席」の説明文を、設定（BACK_ROW_LIMIT）に合わせて書きかえる
+$('back-note').firstChild.textContent = `${backRowText(BACK_ROW_LIMIT, settings.rows)}のどこかに決まります。`;
 renderAll();

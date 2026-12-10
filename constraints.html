@@ -63,9 +63,22 @@
       <ul class="clist" id="front-list"></ul>
     </section>
 
-    <!-- 3. 端の列 -->
+    <!-- 3. 一番後ろの席（後ろから何番目までかは js/storage.js の BACK_ROW_LIMIT で決まります） -->
     <section class="card">
-      <h2>3. 端の列にする</h2>
+      <h2 id="back-title">3. 一番後ろの席にする</h2>
+      <p class="note" id="back-note">いちばん後ろの列（教卓からいちばん遠い列）のどこかに決まります。<br>同じ生徒に「前の席」と「一番後ろの席」の両方はつけられません。</p>
+      <div class="form-line">
+        <select id="back-student"></select>
+        <input type="text" id="back-reason" placeholder="理由のメモ（なくてもよい）">
+        <button id="back-add" class="primary">＋ 追加</button>
+      </div>
+      <p class="form-error" id="back-error"></p>
+      <ul class="clist" id="back-list"></ul>
+    </section>
+
+    <!-- 4. 端の列 -->
+    <section class="card">
+      <h2>4. 端の列にする</h2>
       <div class="form-line">
         <select id="edge-student"></select>
         <select id="edge-side">
@@ -82,7 +95,7 @@
 
     <!-- 4. 離したい2人 -->
     <section class="card">
-      <h2>4. 離したい2人</h2>
+      <h2>5. 離したい2人</h2>
       <p class="note">前後左右・斜めのどれでも隣にならないようにします。</p>
       <div class="form-line">
         <select id="apart-a"></select>
@@ -97,7 +110,7 @@
 
     <!-- 5. 近くにしたい2人 -->
     <section class="card">
-      <h2>5. 近くにしたい2人（2席以内）</h2>
+      <h2>6. 近くにしたい2人（2席以内）</h2>
       <p class="note">縦・横・斜めで2席以内（間に1人まではさんでよい）にします。</p>
       <div class="form-line">
         <select id="near-a"></select>
@@ -112,7 +125,7 @@
 
     <!-- 6. 男女 -->
     <section class="card">
-      <h2>6. 男女のバランス</h2>
+      <h2>7. 男女のバランス</h2>
       <label class="check-line">
         <input type="checkbox" id="gender-enabled">
         男女ができるだけ交互になるように整える（できれば、の条件）

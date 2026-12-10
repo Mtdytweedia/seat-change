@@ -17,7 +17,7 @@ https://mtdytweedia.github.io/seat-change/
 | `index.html` | トップのメニュー |
 | `roster.html` / `js/roster.js` | 名簿の登録画面 |
 | `js/storage.js` | データの保存と読み出し（すべての画面で使う） |
-| `js/seat-geometry.js` | 「隣」「近く」「端」「前の席」の判定 |
+| `js/seat-geometry.js` | 「隣」「近く」「端」「前の席」「一番後ろの席」の判定 |
 | `js/error-display.js` | エラーを画面の上に赤く表示する |
 | `js/app-common.js` | オフライン用の準備（全ページ共通） |
 | `sw.js` | サービスワーカー（オフラインで動かす仕組み） |

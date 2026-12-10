@@ -22,11 +22,11 @@ import { isAdjacent, isNear } from './seat-geometry.js';
 import { NEAR_DISTANCE } from './storage.js';
 import {
   buildContext, buildDomains, findImpossibleReasons, describeConstraint,
-  indexToPos, checkChart, genderStats, studentLabel,
+  indexToPos, checkChart, genderStats, studentLabel, backRowText,
 } from './seat-rules.js';
 
 // ほかのファイルは、条件チェックの関数もここから import できます
-export { checkChart, genderStats, studentLabel, describeConstraint, findImpossibleReasons, buildContext };
+export { checkChart, genderStats, studentLabel, describeConstraint, findImpossibleReasons, buildContext, backRowText };
 
 // 調整用の数（ふつうは変えなくてよい）
 const DEFAULTS = {
@@ -292,7 +292,7 @@ function improveGender(ctx, domains, seatOf, random, iterations) {
 // ---------- 決められなかったとき：原因の条件を探す ----------
 // 条件を1つずつ外して試し、「これを外せば決められる」条件を見つけます。
 function diagnose(roster, constraints, settings, ctx, opt, stuck) {
-  const kinds = ['fixedSeats', 'frontRows', 'edgeColumns', 'apart', 'near'];
+  const kinds = ['fixedSeats', 'frontRows', 'backRows', 'edgeColumns', 'apart', 'near'];
   // 席探しで よく行きづまった生徒 に関係する条件から先に調べる（時間内に原因を見つけやすくするため）
   const score = (item) => [item.studentId, item.a, item.b].reduce((sum, id) => sum + ((id && stuck.get(id)) || 0), 0);
   const items = [];
