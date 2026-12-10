@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>保存した座席表 - 席替えアプリ</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#2f6db5">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/error-display.js"></script>
+  <script type="module" src="js/app-common.js"></script>
+</head>
+<body>
+  <header>
+    <a href="index.html">← メニュー</a>
+    <h1>保存した座席表</h1>
+  </header>
+  <main>
+    <!-- 一覧（新しい順） -->
+    <section class="card" id="list-card">
+      <h2>一覧（新しい順）</h2>
+      <ul class="chart-list" id="chart-list"></ul>
+    </section>
+
+    <!-- 選んだ座席表（ふだんは隠れている） -->
+    <section class="card" id="detail-card" hidden>
+      <h2 id="detail-title"></h2>
+      <p class="note" id="detail-date"></p>
+      <div class="row-buttons">
+        <button id="view-button">向き：教師用</button>
+        <button id="edit-button" class="primary">この座席表をもとに入れ替える</button>
+        <button id="delete-button" class="danger">この座席表を消す</button>
+        <button id="close-button">一覧に戻る</button>
+      </div>
+      <div id="detail-chart" style="margin-top:12px"></div>
+      <p id="detail-note"></p>
+      <ul class="problems" id="detail-warnings"></ul>
+    </section>
+  </main>
+  <footer>seat-change</footer>
+
+  <script type="module" src="js/history.js"></script>
+</body>
+</html>
