@@ -3,7 +3,7 @@
 ほかの画面からは、どの関数も **`js/seat-solver.js`** から import します。
 
 ```js
-import { solveSeats, checkChart, genderStats } from './seat-solver.js';
+import { solveSeats, checkChart, genderStats, columnStats } from './seat-solver.js';
 ```
 
 ## solveSeats(roster, constraints, settings, options?)
@@ -12,13 +12,18 @@ import { solveSeats, checkChart, genderStats } from './seat-solver.js';
 
 - 決められたとき：`{ ok: true, seats, stats }`
   - `seats[row-1][col-1]` ＝ 生徒の `id`（空席は `null`）
-  - `stats` ＝ `{ sameGenderPairs, maleMalePairs, femaleFemalePairs, mixedPairs, tries, ms }`
+  - `stats` ＝ `{ sameGenderPairs, maleMalePairs, femaleFemalePairs, mixedPairs, genderMode, misplaced, maleInFemale, femaleInMale, tries, ms }`
+    （`misplaced` など＝男子列・女子列にしたとき反対の列にいる人数。列のモード以外でも数だけは入る）
 - 決められないとき：`{ ok: false, reasons: ['日本語の理由', ...] }`
 
 決め方：
 1. 前もって調べる（人数＞席数、指定席の重なり、1人の条件どうしのぶつかり、席の取り合い、2人の条件と席の条件の両立、1人に「近くにしたい」「離したい」相手が多すぎないか）
 2. 条件のある生徒から順に席を決める（行きづまったら戻る）。条件のない生徒は残りの席にランダム
-3. 男女のバランス：条件をやぶらない入れ替えで、前後左右の同性どうしの隣を減らす（焼きなまし法を3回して、いちばん良いものを使う）
+3. 男女の配置：条件をやぶらない入れ替えで「点数」を下げる（焼きなまし法を3回して、いちばん良いものを使う）。点数はモードで変わる
+   - `checker`：前後左右の同性どうしの隣の数
+   - `columns`：反対の列にいる人の数（廊下側の1列目を男子にするか女子にするかは回ごとに変えて試す）
+   - `columnsMixed`：反対の列にいる人の数と6人（`GENDER_MIX_COUNT`）との差＋反対の列の人どうしが前後に並んだ数×0.5（ちりばめるため）
+   - `none`：何もしない
 4. それでも見つからないときは、条件を1つずつ外して試し「この条件のどれかを外すと決められます」と表示
    （席探しで行きづまった生徒に関係する条件から順に調べる）
 
@@ -37,7 +42,11 @@ import { solveSeats, checkChart, genderStats } from './seat-solver.js';
 |---|---|---|
 | error | fixedSeats / frontRows / backRows / edgeColumns / apart / near | 必ず守る条件をやぶっている |
 | error | missing / duplicate / unknown | 席のない生徒・2つの席にいる生徒・名簿にいない生徒 |
-| warning | gender | 男女バランスのお知らせ（同性どうしの隣の数）。守れなくてもよい |
+| warning | gender | 男女の配置のお知らせ。`checker`＝同性どうしの隣の数、`columns`＝反対の列にいる人数、`columnsMixed`＝めやす6人から3人以上ずれたとき、`none`＝出さない。守れなくてもよい |
+
+## columnStats(seats, roster, settings)
+
+縦の列を男・女交互にしたとき、反対の列にいる人数 `{ parity, firstColumn, maleInFemale, femaleInMale, misplaced }` を返します（廊下側の1列目の男女は、少ないほうに合わせる）。
 
 ## genderStats(seats, roster, settings)
 

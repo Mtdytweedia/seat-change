@@ -132,9 +132,13 @@ function plantedProblem(rnd, roster, level) {
   }
   const frontCand = shuffle(rnd, ids.filter((id) => at.get(id)[0] <= 2));
   frontCand.slice(0, n[1]).forEach((id) => c.frontRows.push({ studentId: id, maxRow: 2, reason: '' }));
-  // 一番後ろの席（前の席の半分くらいの人数）
-  const backCand = shuffle(rnd, ids.filter((id) => at.get(id)[0] === ROWS));
-  backCand.slice(0, Math.floor(n[1] / 2)).forEach((id) => c.backRows.push({ studentId: id, rowCount: 1, reason: '' }));
+  // 後ろの席（前の席の半分くらいの人数）。
+  // 答えの席が6番目なら「いちばん後ろ」か「後ろから2列目以内」、5番目なら「後ろから2列目以内」
+  const backCand = shuffle(rnd, ids.filter((id) => at.get(id)[0] >= ROWS - 1));
+  backCand.slice(0, Math.floor(n[1] / 2)).forEach((id) => {
+    const rowCount = at.get(id)[0] === ROWS && rnd() < 0.5 ? 1 : 2;
+    c.backRows.push({ studentId: id, rowCount, reason: '' });
+  });
   const edgeCand = shuffle(rnd, ids.filter((id) => at.get(id)[1] === 1 || at.get(id)[1] === COLS));
   edgeCand.slice(0, n[2]).forEach((id) => {
     const col = at.get(id)[1];
@@ -223,6 +227,29 @@ console.log('\n--- A2. よくある組み合わせを同じ条件で500回 ---')
 }
 
 // =============================================================
+console.log('\n--- A3. 男女の配置の4つのモードでも、必ず守る条件はやぶらない ---');
+{
+  for (const mode of ['checker', 'columns', 'columnsMixed', 'none']) {
+    const count = QUICK ? 30 : 150;
+    let ok = 0;
+    let firstFail = null;
+    let worstMisplaced = 0;
+    for (let k = 0; k < count; k++) {
+      const seed = 7000 + k;
+      const c = plantedProblem(makeRandom(seed), roster, 'medium');
+      c.genderBalance = { enabled: mode !== 'none', mode };
+      const r = solveSeats(roster, c, settings);
+      if (!r.ok) { firstFail = firstFail || { seed, reasons: r.reasons }; continue; }
+      const bad = independentCheck(r.seats, roster, c);
+      if (bad.length) { firstFail = firstFail || { seed, bad }; continue; }
+      worstMisplaced = Math.max(worstMisplaced, r.stats.misplaced);
+      ok++;
+    }
+    check(ok === count, `モード「${mode}」${count}通り：${ok}通りで、すべての条件を守って決まった`, firstFail);
+    if (mode === 'columns') console.log(`  （参考）男子列・女子列で、反対の列にいる人はいちばん多いときで${worstMisplaced}人（条件が多いと増える）`);
+  }
+}
+
 console.log('\n--- B. どうやっても無理な条件では、決めずに日本語で原因を出す ---');
 {
   // 原因の文に、関係する生徒の名前と、期待する言葉が入っているかを確かめる

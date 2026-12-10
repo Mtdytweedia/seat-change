@@ -34,7 +34,8 @@
 | 隣（離したい2人） | 前後左右・斜めの8方向の隣（距離＝1） | `isAdjacent(p, q)` |
 | 近く（近くにしたい2人） | 縦横斜めで2席以内（距離≦2） | `isNear(p, q, 2)` |
 | 前の席 | 前から2番目まで（`row ≦ 2`） | `isFrontRow(p, 2)` |
-| 一番後ろの席 | 後ろから1番目（`row > 6 - 1`、つまり6番目）。何番目までかは `js/storage.js` の `BACK_ROW_LIMIT` | `isBackRow(p, 1, 6)` |
+| 後ろの席 | `rowCount`＝1：いちばん後ろ（6番目）。`rowCount`＝2：後ろから2列目以内（5・6番目）。`row > 6 - rowCount` | `isBackRow(p, rowCount, 6)` |
+| 男子列・女子列の「列」 | 縦の列（`col`、教卓から後ろへのびる列）。男・女・男・女…と交互。廊下側の1列目が男子か女子かは毎回決める | `columnGender(col, parity)`（seat-rules.js） |
 | 端の列 | 廊下側＝`col = 1`、窓側＝`col = 6` | `isEdgeColumn(p, side, cols)` |
 | 男女バランス用の隣 | 前後左右の4方向 | `sideNeighbors(p, rows, cols)` |
 
@@ -88,7 +89,7 @@
   "edgeColumns": [ { "studentId": "st_…", "side": "window", "reason": "" } ],
   "apart":       [ { "a": "st_…", "b": "st_…", "reason": "" } ],
   "near":        [ { "a": "st_…", "b": "st_…", "maxDistance": 2, "reason": "" } ],
-  "genderBalance": { "enabled": true }
+  "genderBalance": { "enabled": true, "mode": "checker" }
 }
 ```
 
@@ -96,12 +97,13 @@
 |---|---|---|
 | `fixedSeats` | 指定した席に固定 | 必ず守る |
 | `frontRows` | 前の席（前から `maxRow` 番目まで、ふつうは2）に置く | 必ず守る |
-| `backRows` | 一番後ろの席（後ろから `rowCount` 番目まで、ふつうは1＝いちばん後ろの列だけ）に置く。同じ生徒に `frontRows` と両方つけると矛盾として知らせる | 必ず守る |
+| `backRows` | 後ろの席に置く。`rowCount` は 1（いちばん後ろだけ）か 2（後ろから2列目以内）を画面で選ぶ。同じ生徒に `frontRows` と両方つけると矛盾として知らせる | 必ず守る |
 | `edgeColumns` | 端の列に置く。`side` は `"window"`（窓側）/ `"hallway"`（廊下側）/ `"either"`（どちらかの端） | 必ず守る |
 | `apart` | 2人を前後左右・斜めで隣にしない | 必ず守る |
 | `near` | 2人を縦横斜めで `maxDistance` 席以内（ふつうは2）にする | 必ず守る |
-| `genderBalance` | 男女のバランスを整える（同性どうしの隣があってもよい。男女の列は作らない） | **できれば**（守れなくてもエラーにしない） |
+| `genderBalance` | 男女の配置。`mode` は `"checker"`（男女交互・市松。はじめの値）/ `"columns"`（男子列・女子列）/ `"columnsMixed"`（男子列・女子列をもとに6人ほど反対の列に入れる）/ `"none"`（考慮しない）。`enabled` は前の版との互換用で、`mode` が `"none"` のときだけ `false` | **できれば**（守れなくてもエラーにしない） |
 
+- `genderBalance.mode` は後から追加した項目です。前の版の `{ "enabled": true }` は `"checker"`、`{ "enabled": false }` は `"none"` として読み込みます（`loadConstraints` / `genderModeOf`）
 - `backRows` は後から追加した項目です。前の版で保存した条件に `backRows` がなくても、読み込むときに空の配列 `[]` で補います（`loadConstraints`）
 - `reason` は先生用のメモ（空でもよい）。画面やエラー表示に使えます
 

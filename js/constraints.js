@@ -8,7 +8,7 @@
 //   4. 「この条件で席を決められるか試す」で、実際に席を決めてみる（solveSeats）
 // =============================================================
 
-import { loadRoster, loadConstraints, saveConstraints, loadSettings, GENDER, FRONT_ROW_LIMIT, BACK_ROW_LIMIT, NEAR_DISTANCE } from './storage.js';
+import { loadRoster, loadConstraints, saveConstraints, loadSettings, GENDER, FRONT_ROW_LIMIT, BACK_ROW_LIMIT, NEAR_DISTANCE, GENDER_MODES, GENDER_MIX_COUNT, genderModeOf } from './storage.js';
 import { seatLabel } from './seat-geometry.js';
 import { solveSeats, buildContext, findImpossibleReasons, describeConstraint, studentLabel, backRowText } from './seat-solver.js';
 
@@ -54,7 +54,7 @@ function renderAll() {
   renderList('edge-list', 'edgeColumns');
   renderList('apart-list', 'apart');
   renderList('near-list', 'near');
-  $('gender-enabled').checked = constraints.genderBalance.enabled !== false;
+  renderGenderModes();
   renderSummary();
 }
 
@@ -219,7 +219,7 @@ $('front-add').onclick = () => {
   if (hasStudentRule('frontRows', studentId)) return showFormError('front-error', 'その生徒はもう登録されています。');
   // 前と後ろは同時に守れないので、両方はつけさせない
   if (hasStudentRule('backRows', studentId)) {
-    return showFormError('front-error', `${studentLabel(byId.get(studentId))} はもう「一番後ろの席」に登録されています。前と後ろの両方にはできません。前にしたいときは、先に「3. 一番後ろの席」の一覧から削除してください。`);
+    return showFormError('front-error', `${studentLabel(byId.get(studentId))} はもう「後ろの席」に登録されています。前と後ろの両方にはできません。前にしたいときは、先に「3. 後ろの席」の一覧から削除してください。`);
   }
   constraints.frontRows.push({ studentId, maxRow: FRONT_ROW_LIMIT, reason: $('front-reason').value.trim() });
   $('front-reason').value = '';
@@ -235,8 +235,12 @@ $('back-add').onclick = () => {
   if (hasStudentRule('frontRows', studentId)) {
     return showFormError('back-error', `${studentLabel(byId.get(studentId))} はもう「前の席」に登録されています。前と後ろの両方にはできません。後ろにしたいときは、先に「2. 前の席」の一覧から削除してください。`);
   }
-  // rowCount＝後ろから何番目までか。今は BACK_ROW_LIMIT（1＝いちばん後ろだけ）
-  constraints.backRows.push({ studentId, rowCount: BACK_ROW_LIMIT, reason: $('back-reason').value.trim() });
+  // rowCount＝後ろから何列目までか。画面の選択（1＝いちばん後ろだけ、2＝後ろから2列目以内）から読みます
+  const rowCount = Number($('back-range').value) || BACK_ROW_LIMIT;
+  if (rowCount !== 1 && rowCount !== 2) {
+    return showFormError('back-error', `「後ろから何列目まで」の値（${$('back-range').value}）が正しくありません。画面を読み込み直してください。`);
+  }
+  constraints.backRows.push({ studentId, rowCount, reason: $('back-reason').value.trim() });
   $('back-reason').value = '';
   showFormError('back-error', '');
   commit();
@@ -274,10 +278,42 @@ function setupPair(kind, prefix) {
 setupPair('apart', 'apart');
 setupPair('near', 'near');
 
-$('gender-enabled').onchange = (e) => {
-  constraints.genderBalance = { enabled: e.target.checked };
-  commit();
+// ---------- 男女の配置（4つから1つ選ぶ） ----------
+// それぞれのモードの説明（画面に小さく出す）
+const GENDER_MODE_NOTE = {
+  checker: '前後左右に同じ性別がなるべく来ないようにします（市松模様）。',
+  columns: '縦の列（教卓から後ろへのびる列）を、男・女・男・女…と交互にします。',
+  columnsMixed: `男子列・女子列をもとに、${GENDER_MIX_COUNT}人ほどを反対の列に入れて、男子どうし・女子どうしの隣をあちこちに作ります。`,
+  none: '男女は考えずに決めます。',
 };
+
+// 選ぶボタン（ラジオボタン）を作り、いまのモードに印をつけます
+function renderGenderModes() {
+  const box = $('gender-modes');
+  const current = genderModeOf(constraints.genderBalance);
+  box.innerHTML = '';
+  for (const [mode, label] of Object.entries(GENDER_MODES)) {
+    const line = document.createElement('label');
+    line.className = 'check-line mode-line';
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = 'gender-mode';
+    radio.value = mode;
+    radio.id = `gender-mode-${mode}`;
+    radio.checked = mode === current;
+    radio.onchange = () => {
+      // enabled は前の版との互換のため（'none' のときだけ false）
+      constraints.genderBalance = { enabled: mode !== 'none', mode };
+      commit();
+    };
+    const text = document.createElement('span');
+    text.innerHTML = '<strong></strong><br><small></small>';
+    text.querySelector('strong').textContent = label;
+    text.querySelector('small').textContent = GENDER_MODE_NOTE[mode] || '';
+    line.append(radio, text);
+    box.appendChild(line);
+  }
+}
 
 // ---------- 「この条件で席を決められるか試す」 ----------
 // 実際に席を決めて、結果を小さな図で見せます（確認用。保存はしません）
@@ -312,9 +348,14 @@ $('try-button').onclick = () => {
   const s = result.stats;
   const p = document.createElement('p');
   p.className = 'ok-text';
-  p.textContent =
-    `✔ すべての条件を守って決められました（${s.ms}ミリ秒）。` +
-    `男子どうしの隣 ${s.maleMalePairs}か所・女子どうしの隣 ${s.femaleFemalePairs}か所（前後左右）。`;
+  // 男女の結果の言い方は、モードによって変えます
+  let genderText = '';
+  if (s.genderMode === 'columns' || s.genderMode === 'columnsMixed') {
+    genderText = `女子の列にいる男子 ${s.maleInFemale}人・男子の列にいる女子 ${s.femaleInMale}人。`;
+  } else if (s.genderMode === 'checker') {
+    genderText = `男子どうしの隣 ${s.maleMalePairs}か所・女子どうしの隣 ${s.femaleFemalePairs}か所（前後左右）。`;
+  }
+  p.textContent = `✔ すべての条件を守って決められました（${s.ms}ミリ秒）。` + genderText;
   const note = document.createElement('p');
   note.className = 'note';
   note.textContent = 'これは確認用の試しです（保存されません）。押すたびにちがう並びになります。本番の席替えは「席替え」の画面で行います。';
@@ -345,6 +386,8 @@ function makePreview(seats) {
 }
 
 // ---------- 最初の表示 ----------
-// 「一番後ろの席」の説明文を、設定（BACK_ROW_LIMIT）に合わせて書きかえる
-$('back-note').firstChild.textContent = `${backRowText(BACK_ROW_LIMIT, settings.rows)}のどこかに決まります。`;
+// 「後ろの席」の選択肢の文を、教室の縦の数（settings.rows）に合わせて書きかえる
+for (const opt of $('back-range').options) {
+  opt.textContent = Number(opt.value) === 1 ? `いちばん後ろ（前から${settings.rows}番目）` : backRowText(Number(opt.value), settings.rows);
+}
 renderAll();

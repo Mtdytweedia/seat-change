@@ -63,12 +63,17 @@
       <ul class="clist" id="front-list"></ul>
     </section>
 
-    <!-- 3. 一番後ろの席（後ろから何番目までかは js/storage.js の BACK_ROW_LIMIT で決まります） -->
+    <!-- 3. 後ろの席（「いちばん後ろだけ」か「後ろから2列目以内」かを選べます） -->
     <section class="card">
-      <h2 id="back-title">3. 一番後ろの席にする</h2>
-      <p class="note" id="back-note">いちばん後ろの列（教卓からいちばん遠い列）のどこかに決まります。<br>同じ生徒に「前の席」と「一番後ろの席」の両方はつけられません。</p>
+      <h2 id="back-title">3. 後ろの席にする</h2>
+      <p class="note" id="back-note">「いちばん後ろ」か「後ろから2列目以内」かを選んでから追加します。<br>同じ生徒に「前の席」と「後ろの席」の両方はつけられません。</p>
       <div class="form-line">
         <select id="back-student"></select>
+        <!-- value の数字が rowCount（後ろから何列目までか）になります -->
+        <select id="back-range">
+          <option value="1">いちばん後ろ（前から6番目）</option>
+          <option value="2">後ろから2列目以内（前から5・6番目）</option>
+        </select>
         <input type="text" id="back-reason" placeholder="理由のメモ（なくてもよい）">
         <button id="back-add" class="primary">＋ 追加</button>
       </div>
@@ -123,14 +128,12 @@
       <ul class="clist" id="near-list"></ul>
     </section>
 
-    <!-- 6. 男女 -->
+    <!-- 7. 男女の配置（4つから1つ選ぶ。ボタンは js/constraints.js が GENDER_MODES から作ります） -->
     <section class="card">
-      <h2>7. 男女のバランス</h2>
-      <label class="check-line">
-        <input type="checkbox" id="gender-enabled">
-        男女ができるだけ交互になるように整える（できれば、の条件）
-      </label>
-      <p class="note">同じ性別どうしが隣になることもあります。上の1〜5の条件が優先されます。</p>
+      <h2>7. 男女の配置</h2>
+      <div id="gender-modes" class="mode-list"></div>
+      <p class="note">どれも「できれば」の条件です。上の1〜6の条件が優先されます。<br>
+        男子19人・女子17人なので、交互や列はぴったりにはなりません（男子どうしの隣や、反対の列に入る人が少し出ます）。</p>
     </section>
   </main>
   <footer>seat-change</footer>

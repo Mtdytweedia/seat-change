@@ -43,3 +43,10 @@
 .preview div.m { background: var(--male); }
 .preview div.f { background: var(--female); }
 .ok-text { color: var(--ok); font-weight: bold; }
+
+/* 男女の配置：4つのモードを縦に並べ、指でも押しやすい大きさに */
+.mode-list { display: flex; flex-direction: column; gap: 8px; }
+.mode-line { align-items: flex-start; padding: 8px 10px; border: 1px solid #ccc; border-radius: 8px; }
+.mode-line input { flex: none; margin-top: 2px; }
+.mode-line small { color: #555; font-size: 15px; }
+.mode-line:has(input:checked) { border-color: #1a73e8; background: #eef4ff; }

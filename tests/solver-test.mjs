@@ -9,7 +9,8 @@
 globalThis.localStorage = { getItem: () => null, setItem: () => {} };
 
 const { makeSampleRoster, emptyConstraints } = await import('../js/storage.js');
-const { solveSeats, checkChart } = await import('../js/seat-solver.js');
+const { solveSeats, checkChart, columnStats, genderStats } = await import('../js/seat-solver.js');
+const { loadConstraints, GENDER_MIX_COUNT } = await import('../js/storage.js');
 
 const settings = { rows: 6, cols: 6 };
 const roster = makeSampleRoster(19, 17);
@@ -89,7 +90,7 @@ const cb3 = emptyConstraints();
 cb3.frontRows.push({ studentId: ids[0], maxRow: 2 });
 cb3.backRows.push({ studentId: ids[0], rowCount: 1 });
 r = solveSeats(roster, cb3, settings);
-check(!r.ok && r.reasons.length === 1 && r.reasons[0].includes('「前の席」と「一番後ろの席」の両方'), '同じ生徒に前の席と一番後ろ → 「両方が登録されています」');
+check(!r.ok && r.reasons.length === 1 && r.reasons[0].includes('「前の席」と「後ろの席」の両方'), '同じ生徒に前の席と一番後ろ → 「両方が登録されています」');
 
 const cb4 = emptyConstraints();
 cb4.backRows.push({ studentId: ids[0], rowCount: 2 });
@@ -100,6 +101,70 @@ for (let k = 0; k < 100; k++) {
   if (!rb.ok || row < 5) { two = false; break; }
 }
 check(two, 'rowCount を2にすると、後ろから2番目まで（5〜6番目）に決まる');
+
+
+// --- 2-3. 後ろから2列目以内 と 前の席 の両方 → 知らせる ---
+const cb5 = emptyConstraints();
+cb5.frontRows.push({ studentId: ids[0], maxRow: 2 });
+cb5.backRows.push({ studentId: ids[0], rowCount: 2 });
+const r5 = solveSeats(roster, cb5, settings);
+check(!r5.ok && r5.reasons[0].includes('「前の席」と「後ろの席」の両方'), '前の席と後ろから2列目以内 → 「両方が登録されています」');
+// 後ろから2列目以内が13人 → 12席しかない
+const cb6 = emptyConstraints();
+for (let k = 0; k < 13; k++) cb6.backRows.push({ studentId: ids[k], rowCount: 2 });
+const r6 = solveSeats(roster, cb6, settings);
+check(!r6.ok && r6.reasons[0].includes('12席しかありません'), '後ろから2列目以内が13人 → 「12席しかありません」');
+// 一番後ろ6人＋後ろから2列目以内6人 → ちょうど決まる
+const cb7 = emptyConstraints();
+for (let k = 0; k < 6; k++) cb7.backRows.push({ studentId: ids[k], rowCount: 1 });
+for (let k = 6; k < 12; k++) cb7.backRows.push({ studentId: ids[k], rowCount: 2 });
+const r7 = solveSeats(roster, cb7, settings);
+check(r7.ok && ids.slice(6, 12).every((id) => r7.seats[4].includes(id)), '一番後ろ6人＋後ろから2列目以内6人 → 2列目以内の6人は前から5番目に決まる');
+
+// --- 2-4. 男女の配置のモード ---
+// 前の版のデータ（mode がない）を読み込むと、mode が補われる
+localStorage.getItem = (key) => (key.endsWith('constraints') ? JSON.stringify({ genderBalance: { enabled: false } }) : null);
+check(loadConstraints().genderBalance.mode === 'none', '前の版の「男女バランスなし」は「考慮しない」として読み込まれる');
+localStorage.getItem = (key) => (key.endsWith('constraints') ? JSON.stringify({ genderBalance: { enabled: true } }) : null);
+check(loadConstraints().genderBalance.mode === 'checker', '前の版の「男女バランスあり」は「男女交互（市松）」として読み込まれる');
+localStorage.getItem = () => null;
+
+const withMode = (mode) => {
+  const cm = JSON.parse(JSON.stringify(c)); // 1. と同じ条件にモードだけ変える
+  cm.genderBalance = { enabled: mode !== 'none', mode };
+  return cm;
+};
+const runMode = (mode, times) => {
+  const list = [];
+  for (let k = 0; k < times; k++) {
+    const r = solveSeats(roster, withMode(mode), settings);
+    if (!r.ok) return null;
+    const errors = checkChart(r.seats, roster, withMode(mode), settings).filter((p) => p.level === 'error');
+    if (errors.length > 0) return null;
+    list.push(r);
+  }
+  return list;
+};
+// 男子列・女子列：男子19人なので、反対の列は少なくとも1人。条件があるので少しだけ多くてもよい
+const colRuns = runMode('columns', 200);
+const colWorst = colRuns ? Math.max(...colRuns.map((r) => columnStats(r.seats, roster, settings).misplaced)) : -1;
+check(colRuns && colWorst <= 3, `男子列・女子列：200回とも決まり、反対の列にいる人はいちばん多いときでも${colWorst}人`);
+const parities = new Set(colRuns.map((r) => columnStats(r.seats, roster, settings).parity));
+check(parities.size === 2, '男子列・女子列：廊下側の1列目が男子の回も女子の回もある');
+// 少しばらつかせる：反対の列にいる人は、めやす（6人）の前後
+const mixRuns = runMode('columnsMixed', 200);
+const mixCounts = mixRuns ? mixRuns.map((r) => columnStats(r.seats, roster, settings).misplaced) : [];
+check(mixRuns && mixCounts.every((n) => Math.abs(n - GENDER_MIX_COUNT) <= 2),
+  `少しばらつかせる：200回とも決まり、反対の列にいる人は${Math.min(...mixCounts)}〜${Math.max(...mixCounts)}人（めやす${GENDER_MIX_COUNT}人）`);
+// 考慮しない：男女のお知らせを出さない
+const noneRuns = runMode('none', 50);
+check(noneRuns && noneRuns.every((r) => checkChart(r.seats, roster, withMode('none'), settings).every((p) => p.type !== 'gender')),
+  '考慮しない：50回とも決まり、男女のお知らせは出ない');
+// 市松と列で、並びがちがうこと（列では左右がほとんど男女、市松では前後もほとんど男女）
+const avg = (runs, f) => runs.reduce((sum, r) => sum + f(r), 0) / runs.length;
+const colSame = avg(colRuns, (r) => genderStats(r.seats, roster, settings).sameGenderPairs);
+const chkSame = avg(runMode('checker', 50), (r) => genderStats(r.seats, roster, settings).sameGenderPairs);
+check(colSame > 20 && chkSame < 5, `市松の同性の隣は平均${chkSame.toFixed(1)}か所、列では平均${colSame.toFixed(1)}か所（前後が同性になるので多い）`);
 
 // --- 3. 手で入れ替えたときの警告（checkChart） ---
 const ok = solveSeats(roster, emptyConstraints(), settings);

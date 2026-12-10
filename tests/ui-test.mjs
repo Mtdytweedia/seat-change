@@ -70,6 +70,13 @@ try {
   // 一番後ろの席：生徒02
   await page.selectOption('#back-student', { label: '2番 生徒02（男）' });
   await page.click('#back-add');
+  // 後ろから2列目以内：生徒03（「後ろの席」の選択を 2 にして追加）
+  await page.selectOption('#back-student', { label: '3番 生徒03（男）' });
+  await page.selectOption('#back-range', '2');
+  await page.click('#back-add');
+  check((await page.locator('#back-list').textContent()).includes('後ろから2列目以内（前から5・6番目）'),
+    '条件の画面：「後ろから2列目以内」を選んで追加でき、一覧にそう出る');
+  await page.selectOption('#back-range', '1');
   // 前の席の生徒01 を一番後ろにも → 矛盾なので登録されず、赤字で説明が出る
   await page.selectOption('#back-student', { label: '1番 生徒01（男）' });
   await page.click('#back-add');
@@ -84,8 +91,14 @@ try {
   await page.selectOption('#near-b', { label: '30番 生徒30（女）' });
   await page.click('#near-add');
   const c = await page.evaluate(() => JSON.parse(localStorage.getItem('seatChange.v1.constraints')));
-  check(c.apart.length === 1 && c.frontRows.length === 1 && c.backRows.length === 1 && c.edgeColumns.length === 1 && c.near.length === 1,
-    '条件の画面：離したい・前の席・一番後ろ・端の列・近くにしたい を1つずつ登録できた', c);
+  check(c.apart.length === 1 && c.frontRows.length === 1 && c.backRows.length === 2 && c.edgeColumns.length === 1 && c.near.length === 1,
+    '条件の画面：離したい・前の席・後ろの席(2人)・端の列・近くにしたい を登録できた', c);
+  check(c.backRows.find((x) => x.rowCount === 2) && c.backRows.find((x) => x.rowCount === 1), '  後ろの席は rowCount 1 と 2 で保存された', c.backRows);
+  // 男女の配置：はじめは「男女交互（市松模様）」が選ばれている → 「男子列・女子列」に変える
+  check(await page.isChecked('#gender-mode-checker'), '条件の画面：男女の配置は、はじめ「男女交互（市松模様）」');
+  await page.check('#gender-mode-columns');
+  const cg = await page.evaluate(() => JSON.parse(localStorage.getItem('seatChange.v1.constraints')).genderBalance);
+  check(cg.mode === 'columns' && cg.enabled === true, '条件の画面：「男子列・女子列」を選ぶと保存される', cg);
   await page.click('#try-button');
   check((await page.locator('#try-result').textContent()).length > 0, '条件の画面：「席を決められるか試す」で結果が出る');
 
@@ -101,6 +114,14 @@ try {
   const d = (p, q) => Math.max(Math.abs(p.row - q.row), Math.abs(p.col - q.col));
   check(at('生徒01').row <= 2, `  生徒01 は前2列（前から${at('生徒01').row}番目）`);
   check(at('生徒02').row === 6, `  生徒02 はいちばん後ろ（前から${at('生徒02').row}番目）`);
+  check(at('生徒03').row >= 5, `  生徒03 は後ろから2列目以内（前から${at('生徒03').row}番目）`);
+  // 男子列・女子列：生徒01〜19が男子。縦の列が男・女交互になっているか（反対の列の人を数える）
+  const misplaced = Math.min(...[0, 1].map((parity) => seats.filter((st) => {
+    const isMale = Number(st.name.slice(2)) <= 19;
+    const maleCol = (st.col + parity) % 2 === 1;
+    return isMale !== maleCol;
+  }).length));
+  check(misplaced <= 3, `  男子列・女子列：反対の列にいる人は${misplaced}人（男子19人なので1人以上は出る）`);
   check(at('生徒20').col === 6, `  生徒20 は窓側の端（廊下側から${at('生徒20').col}列目）`);
   check(d(at('生徒05'), at('生徒06')) >= 2, '  生徒05 と 生徒06 は隣でない');
   check(d(at('生徒10'), at('生徒30')) <= 2, '  生徒10 と 生徒30 は2席以内');
@@ -140,7 +161,9 @@ try {
   // ---------- 5. タップで入れ替え（条件に反する → 警告） ----------
   let m = await seatMap();
   const s20 = m.find((s) => s.name === '生徒20'); // 窓側の端の生徒
-  const notEdge = m.find((s) => s.col === 3 && s.name !== '生徒01' && s.name !== '生徒05' && s.name !== '生徒06' && s.name !== '生徒10' && s.name !== '生徒30');
+  // 条件のある生徒（01・02・03・05・06・10・30）以外で、3列目にいる生徒
+  const withRule = ['生徒01', '生徒02', '生徒03', '生徒05', '生徒06', '生徒10', '生徒20', '生徒30'];
+  const notEdge = m.find((s) => s.col === 3 && !withRule.includes(s.name));
   await cellOf(s20.row, s20.col).click();
   check(await cellOf(s20.row, s20.col).evaluate((e) => e.classList.contains('selected')), '入れ替え：1人目をタップすると選んだ印がつく');
   await cellOf(notEdge.row, notEdge.col).click();
@@ -165,7 +188,7 @@ try {
 
   // ---------- 6. ドラッグで入れ替え（条件に関係ない2人） ----------
   m = await seatMap();
-  const free = m.filter((s) => !['生徒01', '生徒05', '生徒06', '生徒10', '生徒20', '生徒30'].includes(s.name));
+  const free = m.filter((s) => !withRule.includes(s.name));
   const A = free[0];
   const B = free[free.length - 1];
   const boxA = await cellOf(A.row, A.col).boundingBox();
