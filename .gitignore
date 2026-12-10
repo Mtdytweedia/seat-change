@@ -1,0 +1,4 @@
+# 生徒の名前が入ったバックアップをうっかり入れないため
+*backup*.json
+seat-change-backup-*.json
+node_modules/

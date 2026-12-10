@@ -1,0 +1,125 @@
+/* =============================================================
+   style.css ― すべての画面で共通の見た目
+   タブレットで指で押しやすいように、ボタンを大きめにしています。
+   ============================================================= */
+
+:root {
+  --main: #2f6db5; /* メインの色（青） */
+  --male: #dbe9ff; /* 男子の色（うすい青） */
+  --female: #ffe0e8; /* 女子の色（うすいピンク） */
+  --danger: #c62828; /* 注意の色（赤） */
+  --ok: #2e7d32; /* OKの色（緑） */
+  --bg: #f6f7f9;
+  --line: #cfd6df;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, 'Noto Sans JP', sans-serif;
+  font-size: 18px;
+  background: var(--bg);
+  color: #222;
+}
+
+header {
+  background: var(--main);
+  color: #fff;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+header h1 { font-size: 22px; margin: 0; flex: 1; }
+header a { color: #fff; font-size: 18px; }
+
+main { padding: 16px; max-width: 1000px; margin: 0 auto; }
+
+section.card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+section.card h2 { margin-top: 0; font-size: 20px; }
+
+button, .button {
+  font-size: 18px;
+  padding: 10px 16px;
+  min-height: 48px; /* 指で押しやすい高さ */
+  border-radius: 8px;
+  border: 1px solid var(--main);
+  background: #fff;
+  color: var(--main);
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+button.primary, .button.primary { background: var(--main); color: #fff; }
+button.danger { border-color: var(--danger); color: var(--danger); }
+button:disabled { opacity: 0.4; }
+
+input[type='text'], input[type='number'], textarea, select {
+  font-size: 18px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+textarea { width: 100%; }
+
+.row-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+
+/* ---------- トップのメニュー ---------- */
+.menu { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.menu a {
+  display: block;
+  padding: 24px 16px;
+  background: #fff;
+  border: 2px solid var(--main);
+  border-radius: 12px;
+  text-decoration: none;
+  color: var(--main);
+  font-size: 22px;
+  font-weight: bold;
+  text-align: center;
+}
+.menu a small { display: block; font-size: 15px; font-weight: normal; color: #555; margin-top: 6px; }
+.menu a.disabled { border-color: var(--line); color: #999; pointer-events: none; }
+
+/* ---------- 名簿の表 ---------- */
+table.roster { border-collapse: collapse; width: 100%; }
+table.roster th, table.roster td { border-bottom: 1px solid var(--line); padding: 6px; text-align: left; }
+table.roster input.num { width: 4.5em; }
+table.roster input.name { width: 100%; min-width: 8em; }
+tr.male td { background: var(--male); }
+tr.female td { background: var(--female); }
+
+.gender-toggle button { min-width: 56px; }
+.gender-toggle button.selected { background: var(--main); color: #fff; }
+
+.summary { font-size: 20px; font-weight: bold; }
+.status { color: var(--ok); font-weight: bold; min-height: 1.4em; }
+
+.problems { color: var(--danger); padding-left: 1.2em; }
+.problems li.warning { color: #a15c00; }
+
+/* ---------- エラーの赤い帯（error-display.js が使う） ---------- */
+#error-box { position: sticky; top: 0; z-index: 1000; }
+.error-item {
+  background: var(--danger);
+  color: #fff;
+  padding: 10px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.error-item .error-detail { width: 100%; font-size: 14px; opacity: 0.9; }
+.error-item button { min-height: 36px; padding: 4px 10px; background: #fff; color: var(--danger); border: none; }
+
+.note { color: #555; font-size: 15px; }
+footer { text-align: center; color: #888; font-size: 13px; padding: 16px; }

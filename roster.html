@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>名簿の登録 - 席替えアプリ</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#2f6db5">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/error-display.js"></script>
+  <script type="module" src="js/app-common.js"></script>
+</head>
+<body>
+  <header>
+    <a href="index.html">← メニュー</a>
+    <h1>名簿の登録</h1>
+  </header>
+  <main>
+    <!-- 人数と保存の状態 -->
+    <section class="card">
+      <div class="summary" id="summary">読み込み中…</div>
+      <div class="status" id="save-status"></div>
+      <ul class="problems" id="problems"></ul>
+      <p class="note">入力すると自動で保存されます。次に開いたときもそのまま残っています。</p>
+    </section>
+
+    <!-- 名簿の表 -->
+    <section class="card">
+      <h2>名簿</h2>
+      <table class="roster">
+        <thead>
+          <tr><th>番号</th><th>名前</th><th>性別</th><th></th></tr>
+        </thead>
+        <tbody id="roster-body"></tbody>
+      </table>
+      <div class="row-buttons">
+        <button id="add-button" class="primary">＋ 1人追加</button>
+      </div>
+    </section>
+
+    <!-- まとめて貼り付け -->
+    <section class="card">
+      <h2>まとめて入力（貼り付け）</h2>
+      <p class="note">
+        Excel やスプレッドシートから「番号・名前・性別」の3列をコピーして貼り付けられます。<br>
+        1行に1人です。例：<code>1 生徒01 男</code>（区切りはスペース・タブ・カンマのどれでも可。性別は 男／女）
+      </p>
+      <textarea id="paste-area" rows="8" placeholder="1	生徒01	男&#10;2	生徒02	女"></textarea>
+      <div class="row-buttons">
+        <button id="paste-replace" class="primary">今の名簿と入れかえる</button>
+        <button id="paste-append">今の名簿に追加する</button>
+      </div>
+      <ul class="problems" id="paste-problems"></ul>
+    </section>
+
+    <!-- その他 -->
+    <section class="card">
+      <h2>その他</h2>
+      <div class="row-buttons">
+        <button id="sample-button">お試し用の仮名簿（生徒01〜36）を入れる</button>
+        <button id="clear-button" class="danger">名簿を全部消す</button>
+      </div>
+      <h2 style="margin-top:20px">バックアップ</h2>
+      <p class="note">ブラウザの履歴やデータを消すと名簿も消えます。ときどきファイルに書き出しておくと安心です。<br>
+        書き出したファイルには生徒の名前が入っているので、校内の決まりに従って保管してください。</p>
+      <div class="row-buttons">
+        <button id="export-button">ファイルに書き出す</button>
+        <label class="button" for="import-file">ファイルから読み込む</label>
+        <input type="file" id="import-file" accept=".json,application/json" hidden>
+      </div>
+    </section>
+  </main>
+  <footer>seat-change</footer>
+
+  <script type="module" src="js/roster.js"></script>
+</body>
+</html>

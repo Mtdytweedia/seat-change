@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>席替えアプリ</title>
+  <!-- PWA（ホーム画面に追加してアプリのように使う）のための設定 -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#2f6db5">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/style.css">
+  <!-- エラーを画面に出す仕組み（いちばん先に読み込む） -->
+  <script src="js/error-display.js"></script>
+  <script type="module" src="js/app-common.js"></script>
+</head>
+<body>
+  <header>
+    <h1>席替えアプリ <span id="class-name"></span></h1>
+  </header>
+  <main>
+    <!-- メニュー。まだ作っていない画面は灰色（押せない）になっています -->
+    <nav class="menu">
+      <a href="roster.html">名簿<small>出席番号・名前・性別の登録</small></a>
+      <!-- 後続の作業で作る画面（ファイルができたら class="disabled" を外す） -->
+      <a href="constraints.html" class="disabled">条件<small>固定席・離したい2人など（準備中）</small></a>
+      <a href="seating.html" class="disabled">席替え<small>自動で席を決める（準備中）</small></a>
+      <a href="history.html" class="disabled">履歴<small>保存した座席表（準備中）</small></a>
+    </nav>
+
+    <section class="card" style="margin-top:16px">
+      <h2>いまの状態</h2>
+      <p id="status-text">読み込み中…</p>
+      <p class="note">データはこのタブレットのブラウザの中だけに保存され、インターネットには送られません。</p>
+    </section>
+  </main>
+  <footer>seat-change</footer>
+
+  <script type="module">
+    // トップ画面：名簿の人数などを表示するだけ
+    import { loadRoster, loadSettings, loadCharts } from './js/storage.js';
+
+    const settings = loadSettings();
+    const roster = loadRoster();
+    const charts = loadCharts();
+    const male = roster.students.filter((s) => s.gender === 'M').length;
+    const female = roster.students.filter((s) => s.gender === 'F').length;
+
+    document.getElementById('class-name').textContent = settings.className;
+    document.getElementById('status-text').textContent =
+      roster.students.length === 0
+        ? '名簿がまだ登録されていません。「名簿」から登録してください。'
+        : `名簿：${roster.students.length}人（男子${male}人・女子${female}人）／保存した座席表：${charts.charts.length}件`;
+  </script>
+</body>
+</html>
