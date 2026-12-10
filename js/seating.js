@@ -124,6 +124,24 @@ solveButton.addEventListener('click', () => {
   solveProblems.innerHTML = '';
   hideSwapWarning();
 
+  // 条件が多いと数秒かかることがあるので、「考えています」を先に表示してから計算する
+  // （setTimeout で一度画面を描かせてから solveSeats を呼ぶ。二度押し防止にボタンも止める）
+  const busy = document.createElement('li');
+  busy.textContent = '席を決めています…（条件が多いと数秒かかります）';
+  solveProblems.appendChild(busy);
+  solveButton.disabled = true;
+  setTimeout(() => {
+    try {
+      runSolve();
+    } finally {
+      busy.remove();
+      solveButton.disabled = false;
+    }
+  }, 30);
+});
+
+// 実際に席を決めて、結果を表示する
+function runSolve() {
   const result = solveSeats(roster, constraints, settings);
   if (!result || !result.ok) {
     // 決められなかった：原因を日本語で出す
@@ -147,7 +165,7 @@ solveButton.addEventListener('click', () => {
   selected = null;
   saveDraft(draft);
   render();
-});
+}
 
 // ---------- 5. 向きの切り替え ----------
 viewButton.addEventListener('click', () => {
